@@ -28,75 +28,105 @@ dialog input{font-size:16px;margin-bottom:12px}dialog button{padding:0 12px}
 #lightPanel #night:checked{background:#32c861}#night:checked:before{transform:translateX(18px)}
 
 #cameraPanel{position:fixed;top:76px;right:3%;width:min(324px,94vw);max-height:calc(100dvh - 90px);overflow:auto;background:#1b1c20f7;padding:18px 20px 20px;border:1px solid #ffffff29;border-radius:22px;box-shadow:0 10px 40px #0008;backdrop-filter:blur(22px)}
-#cameraPanel nav{justify-content:space-between}#cameraPanel span{float:right;color:#bdc3cf;font-variant-numeric:tabular-nums}
-#cameraPanel label{display:block;margin-top:16px}#cameraPanel select{margin-top:8px;width:100%;background:#35363c;color:white;outline-offset:2px;padding:9px;border:0;border-radius:9px;font:inherit}
-#cameraPanel input{width:100%;display:block;margin:10px 0;accent-color:white}
-#cameraPanel p{color:#b7bbc6;font-size:12px;margin:8px 0}
-#cameraPanel button{height:30px;padding:0 10px;font-size:13px}
+.cameraControls nav{justify-content:space-between}.cameraControls span{float:right;color:#bdc3cf;font-variant-numeric:tabular-nums}
+.cameraControls label{display:block;margin-top:16px}.cameraControls select{margin-top:8px;width:100%;background:#35363c;color:white;outline-offset:2px;padding:9px;border:0;border-radius:9px;font:inherit}
+.cameraControls input{width:100%;display:block;margin:10px 0;accent-color:white}
+.cameraControls p{color:#b7bbc6;font-size:12px;margin:8px 0}
+.cameraControls button{height:30px;padding:0 10px;font-size:13px}
 @media(max-width:610px){header nav{gap:4px}small{display:none}header{padding:12px}header button{width:35px;min-width:32px;height:35px}strong{font-size:15px;gap:6px}#cameraPanel{top:60px}}
 @media(max-width:385px){strong svg{display:none}header{padding:10px 5px}}
 @media(max-width:320px){header button{width:32px}strong{font-size:13px}}
 
 body{background:#000}header{justify-content:flex-end}header strong{margin-right:auto}
 [hidden]{display:none!important}
-#preferences{position:fixed;right:3%;top:76px;width:min(340px,94vw);max-height:calc(100dvh - 90px);overflow:auto;background:#1b1c20fa;border:1px solid #ffffff26;border-radius:23px;box-shadow:0 15px 48px #000b;color:#efeff4;scrollbar-width:thin;padding:12px 18px 20px;color-scheme:dark}
+#preferences,#notePanel{position:fixed;right:3%;top:76px;width:min(340px,94vw);max-height:calc(100dvh - 90px);overflow:auto;background:#1b1c20fa;border:1px solid #ffffff26;border-radius:23px;box-shadow:0 15px 48px #000b;color:#efeff4;scrollbar-width:thin;padding:12px 18px 20px;color-scheme:dark}
 #preferences aside{position:static;margin:0;padding:0;border:0;background:none;box-shadow:none;width:100%;max-height:none;overflow:visible}
 .settingsTitle{justify-content:space-between;font-size:17px}
 .tabs{margin:7px 0 16px;background:#08080b80;padding:4px;border-radius:15px}
 .tabs button{flex:1;height:33px;border-radius:12px}
 .tabs svg{display:none}
-#appearancePanel label{display:flex;align-items:center;justify-content:space-between;min-height:42px}
-#appearancePanel h4{font-size:12px;color:#a4a5ae;margin:16px 0 4px;padding-top:12px;border-top:1px solid #ffffff16}
-#appearancePanel p{font-size:12px;color:#b2b5bd;line-height:1.55;margin:0}
-#appearancePanel input[type=checkbox]{appearance:none;background:#595962;border-radius:20px;width:42px;height:25px;padding:3px;cursor:pointer}
-#appearancePanel input[type=checkbox]:before{content:"";display:block;width:19px;height:19px;border-radius:50%;background:white}
-#appearancePanel input:checked{background:#34c759}
-#appearancePanel input:checked:before{transform:translateX(17px)}
-#appearancePanel select{padding:7px;border-radius:9px;background:#37383e;color:white;font:inherit}
+.panelControls label{display:flex;align-items:center;justify-content:space-between;min-height:42px}
+.panelControls h4{font-size:12px;color:#a4a5ae;margin:16px 0 4px;padding-top:12px;border-top:1px solid #ffffff16}
+.panelControls p{font-size:12px;color:#b2b5bd;line-height:1.55;margin:0}
+.panelControls input[type=checkbox]{appearance:none;background:#595962;border-radius:20px;width:42px;height:25px;padding:3px;cursor:pointer}
+.panelControls input[type=checkbox]:before{content:"";display:block;width:19px;height:19px;border-radius:50%;background:white}
+.panelControls input:checked{background:#34c759}
+.panelControls input:checked:before{transform:translateX(17px)}
+.panelControls select{padding:7px;border-radius:9px;background:#37383e;color:white;font:inherit}
 #closeLight,#closeCamera{display:none}
 #preferences #lightPanel button{min-width:0;padding:0 7px}
-@media(max-width:610px){#preferences{top:58px;max-height:calc(100dvh - 66px)}}
+@media(max-width:610px){#preferences,#notePanel{top:58px;max-height:calc(100dvh - 66px)}}
 
 #reticle{position:fixed;width:54px;height:54px;border:1.5px solid #ffd645;border-radius:9px;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 3px #0005}
-#cameraPanel #pickFocus{background:#383940;width:100%;margin-top:10px}
-#cameraPanel #pickFocus.on{background:#ffdb62;color:#191919}
-#cameraPanel #distanceInfo{color:#ffdb62}
+.cameraControls #pickFocus{background:#383940;width:100%;margin-top:10px}
+.cameraControls #pickFocus.on{background:#ffdb62;color:#191919}
+.cameraControls #distanceInfo{color:#ffdb62}
 canvas.aim{cursor:crosshair}
 #sampling{position:fixed;bottom:14%;left:50%;transform:translateX(-50%);font-size:12px;border-radius:16px;color:#eee;padding:6px 12px;background:#191a20dd;pointer-events:none;white-space:nowrap}
-#appearancePanel input[type=range]{width:43%;accent-color:#fff}
-#appearancePanel output{font-size:12px;color:#ccc;font-variant-numeric:tabular-nums}
-#appearancePanel .pick{background:#36363d;border-radius:10px;font-size:13px;padding:0 10px;height:32px}
-#appearancePanel .pick:hover{background:#484850}
-#appearancePanel .choices{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
-#appearancePanel .choices select{max-width:59%}
-#appearancePanel #fileError{color:#ffab91}
-#appearancePanel [hidden]{display:none!important}
+.panelControls input[type=range]{width:43%;accent-color:#fff}
+.panelControls output{font-size:12px;color:#ccc;font-variant-numeric:tabular-nums}
+.panelControls .pick{background:#36363d;border-radius:10px;font-size:13px;padding:0 10px;height:32px}
+.panelControls .pick:hover{background:#484850}
+.panelControls .choices{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+.panelControls .choices select{max-width:59%}
+.panelControls p[role=alert]{color:#ffab91}
+.panelControls [hidden]{display:none!important}
+#cameraDistance{width:66px;white-space:nowrap}
+.cameraControls .cameraActions{display:flex;align-items:center;margin:12px 0;gap:8px;flex-wrap:wrap;justify-content:flex-start}
+.cameraControls .cameraActions button,#cancelVideo{background:#383940;border-radius:10px}
+#saveVideo{padding:7px 10px;border-radius:10px;background:#f3f4fa;color:#14151a;text-decoration:none;font-size:13px}
+.cameraControls input[type=checkbox]{display:inline;width:auto;margin-left:10px}
+.cameraControls #videoDuration{background:#35363c;border:0;color:white;border-radius:9px;padding:9px;box-sizing:border-box;font:inherit}
+#videoProgressBar{width:100%;accent-color:#eee}
+#sceneBackdrop{position:fixed;inset:0;pointer-events:none}
+#videoSpec{width:auto;font-size:12px;color:#cbccd4}
+#videoPanel .videoSettings{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+#videoPanel .videoSettings select{font-weight:650;padding:8px 4px}
+#videoPanel #exportVideo{background:#b53438;color:#fff}
+#videoPanel #exportVideo:hover{background:#ce4349}
+#videoCropGuide{position:fixed;pointer-events:none;border:1px solid #fff9;box-shadow:0 0 0 150vmax #0006}
+#videoViewfinder{display:grid;place-items:center;height:214px;margin-top:12px;background:#09090c;border:1px solid #ffffff23;border-radius:13px;overflow:hidden}
+#videoViewfinder #videoPreview{position:static;display:block;filter:none;inset:auto;touch-action:none;cursor:move;outline-offset:-3px}
+#videoPreview:active{cursor:grabbing}
+#videoPanel .framingActions{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px}
+#videoPanel .framingActions p{margin:0}
 </style>
-<canvas></canvas><div id="sampling" hidden></div><div id="reticle" hidden></div><header><strong><svg viewBox="0 0 30 30"><g transform="rotate(-14 15 15)"><rect x="5" y="3" width="20" height="24" rx="4"/><path d="M12 23h6"/></g></svg>iPad Pro <small>13″ &nbsp; M5</small></strong><nav><button id="settings" aria-expanded="false" title="设置" aria-label="设置"></button><button id="view" class="on" title="切换到锁屏" aria-label="切换备忘录和锁屏"></button><button id="power" title="熄屏 / 亮屏" aria-label="熄屏 / 亮屏"></button><button id="reset" title="恢复初始视角" aria-label="恢复初始视角"></button><button id="full" title="全屏" aria-label="全屏"></button></nav></header>
-<footer><nav><button id="rotate" class="on">旋转</button><button id="move">移动</button><button id="flip">翻面</button></nav><nav><button id="minus" aria-label="缩小"></button><output>100%</output><button id="plus" aria-label="放大"></button></nav></footer>
+<div id="sceneBackdrop" aria-hidden="true"></div><canvas></canvas><div id="videoCropGuide" aria-hidden="true" hidden></div><div id="sampling" hidden></div><div id="reticle" hidden></div><header><strong><svg viewBox="0 0 30 30"><g transform="rotate(-14 15 15)"><rect x="5" y="3" width="20" height="24" rx="4"/><path d="M12 23h6"/></g></svg>iPad Pro <small>13″ &nbsp; M5</small></strong><nav><button id="settings" aria-expanded="false" title="设置" aria-label="设置"></button><button id="view" title="便签" aria-label="便签" aria-expanded="false" aria-controls="notePanel"></button><button id="power" title="熄屏 / 亮屏" aria-label="熄屏 / 亮屏"></button><button id="reset" title="恢复初始视角" aria-label="恢复初始视角"></button><button id="full" title="全屏" aria-label="全屏"></button></nav></header>
+<footer><nav><button id="rotate" class="on">旋转</button><button id="move">移动</button><button id="flip">翻面</button></nav><nav><button id="minus" aria-label="拉远镜头" title="拉远镜头"></button><output id="cameraDistance" aria-label="镜头距机身" title="镜头距机身"></output><button id="plus" aria-label="拉近镜头" title="拉近镜头"></button></nav></footer>
+<aside id="notePanel" class="panelControls" aria-labelledby="notePanelTitle" hidden>
+<nav class="settingsTitle"><b id="notePanelTitle">便签</b><button id="closeNotePanel" aria-label="关闭便签面板">✕</button></nav>
+<label>显示便签窗口<input id="showNoteWindow" type="checkbox" role="switch" checked></label>
+<h4>窗口内容</h4>
+
+<div class="choices"><select id="contentMode" aria-label="窗口内容"><option value="text">文字便签</option><option value="photo">纯图展示</option></select><button class="pick" id="pickPhoto">导入图片</button></div>
+<input hidden type="file" accept="image/*" id="photoFile">
+<p id="noteFileError" hidden role="alert"></p>
+<label id="fitRow">图片适配<select id="fit"><option value="contain">完整显示</option><option value="cover">填满裁剪</option></select></label>
+<label id="styleRow">窗口样式<select id="styleSelect"><option value="glass">液态玻璃</option><option value="quick">快速备忘录</option></select></label>
+<div class="choices" id="editTextRow"><button class="pick" id="editText">编辑文字</button></div>
+<h4>窗口尺寸</h4>
+<label>宽度<input type="range" id="paperW" min="300" max="1588"><output id="readW"></output></label>
+<label>高度<input type="range" id="paperH" min="240" max="1139"><output id="readH"></output></label>
+<p>也可拖动窗口右下角调整大小。</p>
+<h4>液态玻璃</h4>
+<div class="choices"><button class="pick" id="resetNoteGlass">恢复玻璃默认值</button></div>
+<label>透光率<input type="range" id="transmit" min="0" max="100" value="0"><output id="readT"></output></label>
+<label>磨砂<input type="range" id="frost" min="0" max="42" value="34"><output id="readF"></output></label>
+<label>折射强度<input id="glassStrength" type="range" min="0" max="160" value="68"><output id="glassVal"></output></label>
+</aside>
 <aside id="preferences" hidden>
 <nav class="settingsTitle"><b>设置</b><button id="closeSettings" aria-label="关闭设置">✕</button></nav>
-<nav class="tabs"><button id="appearance">显示</button><button id="camera" title="镜头与抗锯齿" aria-label="镜头与抗锯齿" aria-expanded="false">镜头</button><button id="light" title="环境光" aria-expanded="false" aria-label="环境光">灯光</button></nav>
-<section id="appearancePanel">
+<nav class="tabs"><button id="appearance" aria-expanded="false">显示</button><button id="camera" aria-expanded="false">镜头</button><button id="light" aria-expanded="false">灯光</button><button id="render" aria-expanded="false">渲染</button><button id="video" aria-expanded="false">视频</button></nav>
+<section id="appearancePanel" class="panelControls">
 <h4>机身外背景</h4>
 <div class="choices"><select id="outside" aria-label="机身外背景"><option value="plain">纯黑 / 环境光</option><option value="city">窗外夜景</option><option value="dusk">暮色山峦</option><option value="custom" disabled>本地照片</option></select><button class="pick" id="pickOuter">导入背景</button></div>
 <input hidden type="file" accept="image/*" id="outerFile">
 <label>背景跟随环境光<input id="follow" type="checkbox" role="switch"></label>
 <p id="bgHint">已固定为纯黑，调整灯光不会改变机身外的背景。</p>
 <h4>屏幕壁纸</h4>
-<div class="choices"><select id="wallChoice" aria-label="屏幕壁纸"><option value="3">纯黑</option><option value="2">初雪</option><option value="0">深色代码</option><option value="1">流光</option><option value="4">城市夜景</option><option value="5">暮色山峦</option><option value="6" disabled>本地照片</option></select><button class="pick" id="pickWall">导入壁纸</button></div>
+<div class="choices"><select id="wallChoice" aria-label="屏幕壁纸"><option value="7" selected>星河圣诞树</option><option value="3">纯黑</option><option value="2">初雪</option><option value="0">深色代码</option><option value="1">流光</option><option value="4">城市夜景</option><option value="5">暮色山峦</option><option value="6" disabled>本地照片</option></select><button class="pick" id="pickWall">导入壁纸</button></div>
 <input hidden type="file" accept="image/*" id="wallFile">
-<h4>浮动窗口</h4>
-<div class="choices"><select id="contentMode" aria-label="窗口内容"><option value="text">文字便签</option><option value="photo">纯图展示</option></select><button class="pick" id="pickPhoto">导入图片</button></div>
-<input hidden type="file" accept="image/*" id="photoFile">
-<p id="fileError" role="alert"></p>
-<label id="fitRow">图片适配<select id="fit"><option value="contain">完整显示</option><option value="cover">填满裁剪</option></select></label>
-<label id="styleRow">窗口样式<select id="styleSelect"><option value="glass">液态玻璃</option><option value="quick">快速备忘录</option></select></label>
-<label>宽度<input type="range" id="paperW" min="300" max="1588"><output id="readW"></output></label>
-<label>高度<input type="range" id="paperH" min="240" max="1139"><output id="readH"></output></label>
-<label>透光率<input type="range" id="transmit" min="0" max="100" value="68"><output id="readT">68%</output></label>
-<label>磨砂<input type="range" id="frost" min="0" max="42" value="19"><output id="readF">19 px</output></label>
-<p>拖动窗口右下角调整大小，双击窗口编辑文字或换图。纯黑壁纸下看不到透色。</p>
+<p id="fileError" role="alert" hidden></p>
 <h4>标注与状态栏</h4>
 <label>左上角机型标注<input type="checkbox" id="brand" checked role="switch"></label>
 <label>屏幕左上角标题或时间<input type="checkbox" id="caption" checked role="switch"></label>
@@ -105,8 +135,29 @@ canvas.aim{cursor:crosshair}
 <label>显示充电中<input type="checkbox" id="charge" checked role="switch"></label>
 
 </section>
-<aside id="cameraPanel" hidden>
-<nav><b>镜头与画质</b><button id="defaults">恢复默认</button><button id="closeCamera" aria-label="关闭">✕</button></nav>
+<aside id="cameraPanel" class="cameraControls" hidden>
+<nav><b>镜头</b><button id="defaults">重置参数</button><button id="closeCamera" aria-label="关闭">✕</button></nav>
+<div class="cameraActions"><button id="referenceShot">应用参考视角</button></div>
+<label>手持镜头<input id="handheld" type="checkbox" role="switch"></label>
+<label>抖动强度<span id="shakeValue">100%</span><input id="shakeStrength" type="range" min="0" max="200" value="100" step="5"></label>
+<details id="photoOptions" open>
+<summary>拍摄成像</summary>
+<label>自动曝光<input id="autoExposure" type="checkbox" role="switch" checked><span id="autoGainValue"></span></label>
+<label>自动白平衡<input id="autoWhite" type="checkbox" role="switch" checked></label>
+<label>屏幕亮度<span id="screenOutputValue"></span><input id="screenOutput" type="range" min="25" max="250" value="125" step="5"></label>
+<label>屏幕亮度随环境光变化<input id="autoScreen" type="checkbox" role="switch"></label>
+<label>高光光晕<span id="lensGlowValue"></span><input id="lensGlow" type="range" min="0" max="100" value="45" step="5"></label>
+<label>快门与运动模糊<select id="shutter"><option value="0">关闭运动模糊</option><option value="120">1/120 秒</option><option value="60" selected>1/60 秒</option><option value="48">1/48 秒</option><option value="30">1/30 秒</option><option value="15">1/15 秒</option></select></label>
+</details>
+
+<label>iPhone 18 Pro 镜头<select id="preset"><option value="custom">自定义</option><option value="13">0.5× · 13 mm · 超广角</option><option value="24">1× · 24 mm · 主摄</option><option value="48" selected>2× · 48 mm · 主摄裁切</option><option value="100">4× · 100 mm · 长焦</option><option value="200">8× · 200 mm · 长焦裁切</option></select></label><label id="irisLabel">主摄光圈<select id="iris"><option>1.48</option><option>1.8</option><option selected>2.8</option><option>4.0</option></select></label><p>焦距控制视角。滚轮、双指和加减按钮控制拍摄距离。</p><label>焦距<span id="mmVal"></span><input id="focal" type="range" min="13" max="200" value="48"></label>
+<label>光圈<span id="fVal"></span><input id="aperture" type="range" min="1.4" max="22" step="0.01" value="2.8"></label>
+<label>对焦方式<select id="focusMode"><option value="center">机身中心</option><option value="track">点击对焦 · 跟随选中点</option><option value="lock">锁定对焦距离</option><option value="manual">手动偏移</option></select></label><button id="pickFocus">在平板上选取焦点</button><p id="distanceInfo"></p><p id="focusStatus" role="status"></p><label>对焦偏移<span id="focusVal"></span><input id="focus" type="range" min="-120" max="120" step="2" value="0"></label>
+<label>曝光补偿<span id="evVal"></span><input id="ev" type="range" min="-2" max="2" value="0" step=".1"></label>
+
+</aside>
+<section id="renderPanel" class="cameraControls" hidden>
+<nav><b>预览渲染与画质</b></nav>
 <label>渲染方式<select id="renderMode"><option value="live">实时渲染</option><option value="auto">自动 · 静止后路径追踪</option></select></label>
 <section id="tracing" hidden>
 <p id="traceStatus" role="status"></p>
@@ -118,12 +169,23 @@ canvas.aim{cursor:crosshair}
 </section>
 <label>实时抗锯齿<select id="quality"><option value="0">关闭 · 1×</option><option value="1">均衡 · 多重采样</option><option value="2" selected>高清 · 2× 超采样 + 多重采样</option><option value="3">精细 · 3× 超采样 + 多重采样</option><option value="4">超精细 · 4 帧累积</option><option value="5">摄影 · 16 帧累积</option></select></label>
 <p id="actual"></p><p id="progress"></p>
-<label>iPhone 18 Pro 镜头<select id="preset"><option value="custom">自定义</option><option value="13">0.5× · 13 mm · 超广角</option><option value="24">1× · 24 mm · 主摄</option><option value="48" selected>2× · 48 mm · 主摄裁切</option><option value="100">4× · 100 mm · 长焦</option><option value="200">8× · 200 mm · 长焦裁切</option></select></label><label id="irisLabel">主摄光圈<select id="iris"><option>1.48</option><option>1.8</option><option selected>2.8</option><option>4.0</option></select></label><p>按等效焦距模拟透视，切换时自动调整机位以保持构图。</p><label>焦距<span id="mmVal"></span><input id="focal" type="range" min="13" max="200" value="48"></label>
-<label>光圈<span id="fVal"></span><input id="aperture" type="range" min="1.4" max="22" step="0.01" value="2.8"></label>
-<label>对焦方式<select id="focusMode"><option value="center">机身中心</option><option value="track">点击对焦 · 跟随选中点</option><option value="lock">锁定对焦距离</option><option value="manual">手动偏移</option></select></label><button id="pickFocus">在平板上选取焦点</button><p id="distanceInfo"></p><label>对焦偏移<span id="focusVal"></span><input id="focus" type="range" min="-120" max="120" step="2" value="0"></label>
-<label>曝光补偿<span id="evVal"></span><input id="ev" type="range" min="-2" max="2" value="0" step=".1"></label>
+</section>
+<section id="videoPanel" class="cameraControls" hidden>
+<nav><b>视频导出</b><output id="videoSpec" aria-live="polite"></output></nav>
+<div class="videoSettings">
+<label>画面比例<select id="videoRatio"><option value="3:4">3:4</option><option value="9:16">9:16</option><option value="16:9">16:9</option><option value="4:3">4:3</option><option value="1:1">1:1</option></select></label>
+<label>分辨率<select id="videoSize"><option value="720">720p</option><option value="1080">HD</option><option value="2160">4K</option></select></label>
+<label>帧率<select id="videoFPS"><option>24</option><option>25</option><option>30</option><option>60</option><option>120</option></select></label></div>
+<div id="videoViewfinder"><canvas id="videoPreview" tabindex="0" aria-label="实时视频取景" aria-describedby="videoFramingHelp"></canvas></div>
+<div class="framingActions"><p id="videoFramingHelp">拖动预览或按方向键移动平板</p><button id="resetVideoPosition">重置位置</button></div>
+<label>时长（秒）<input id="videoDuration" type="number" min=".5" max="15" step=".1" value="2.6" required></label>
 
-</aside>
+<label>导出渲染器<select id="videoRenderer"><option value="live">实时画质 · 逐帧渲染</option><option value="trace">路径追踪 · 逐帧采样</option></select></label>
+<label id="videoSamplesRow" hidden>每帧采样数<select id="videoSamples"><option>2</option><option>4</option><option>8</option><option selected>16</option><option>32</option></select></label>
+<p>导出黑底 WebM 视频，仅包含场景画面，无音轨。</p>
+<div class="cameraActions"><button id="exportVideo">渲染视频</button><a id="saveVideo" hidden>保存视频</a></div>
+<p id="videoStatus" role="status"></p>
+</section>
 <aside id="lightPanel" hidden>
 <nav><b>环境光</b><button id="closeLight" aria-label="关闭">✕</button></nav>
 <nav><button data-light="0">暖光</button><button data-light="1">中性</button><button data-light="2">冷光</button><button data-light="3">暗室</button></nav>
@@ -133,7 +195,8 @@ canvas.aim{cursor:crosshair}
 <hr style="margin:20px 0 14px;border:0;border-top:1px solid #ffffff28"><label style="display:flex;align-items:center;justify-content:space-between"><b>屏幕夜览</b><input id="night" type="checkbox" role="switch" checked></label>
 <label>暖度<span id="warmVal"></span><input id="warm" type="range" min="0" max="100" value="32"></label>
 <hr style="margin:18px 0;border:0;border-top:1px solid #ffffff28"><nav><b>屏幕壁纸</b><button id="blackScene">纯黑</button><button id="winter">初雪</button><button id="darkScene" class="on">深色</button><button id="colorScene">壁纸</button></nav>
-<label>液态玻璃强度<span id="glassVal"></span><input id="glassStrength" type="range" min="0" max="160" value="100"></label></aside>
+</aside>
 </aside><dialog id="editor"><form method="dialog"><label>便签正文<textarea id="bodyText" autofocus></textarea></label><p id="warning"></p><label>署名<input id="to" maxlength="24"></label><label>祝福语<input id="wish" maxlength="28"></label><nav><button value="cancel" formnovalidate>取消</button><button type="button" id="restore">恢复示例</button><button class="on" value="save">完成</button></nav></form></dialog>
+<dialog id="videoProgress" aria-labelledby="videoProgressTitle"><h3 id="videoProgressTitle">正在渲染视频</h3><progress id="videoProgressBar" value="0"></progress><p id="videoProgressText" role="status"></p><button id="cancelVideo">取消导出</button></dialog>
 <script>/*APP*/</script></html>
 

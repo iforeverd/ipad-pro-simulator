@@ -1,5 +1,5 @@
  uniform vec3 ambient;
- uniform float night,azimuth;
+ uniform float night,azimuth,screenBrightness;
  uniform vec3 albedo;
  uniform float phase;
  uniform sampler2D envMap,wear;
@@ -67,9 +67,8 @@
  col=vec3(0.);
  #if MODE == 2
  vec4 layer=texture2D(wall,st);
- vec3 rgb=showNote?composeNote(layer):layer.rgb;
- vec3 emit=pow(rgb,vec3(2.2))*exp2(night*vec3(0.,-.39,-1.08));
- col+=power*emit*(.95-.28*(1.-nv))*(1.-fresnel);
+ vec3 emit=screenRadiance(layer)*exp2(night*vec3(0.,-.39,-1.08));
+ col+=power*screenBrightness*emit*(.95-.28*(1.-nv))*(1.-fresnel);
  #endif
  col+=ambient*reflection*fresnel*.109;
  #endif

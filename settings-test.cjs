@@ -14,7 +14,7 @@ await p.setViewportSize({width:1160,height:850});await shot('new-front')
 await p.click('#settings');await shot('display-settings')
 for(const k of ['brand','caption','charge','showStatus','snowIcon','follow'])await p.click('#'+k)
 assert(!await p.isVisible('header strong'))
-await p.selectOption('#styleSelect','quick')
+await p.click('#view');await p.selectOption('#styleSelect','quick');await p.click('#settings')
 await p.click('#light');await p.click('[data-light="2"]');await shot('linked')
 await p.click('#camera')
 for(const f of [13,24,48,100,200]){

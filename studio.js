@@ -3,6 +3,11 @@ import core from './liquid/core.glsl'
 import composite from './liquid/composite.glsl'
 import note,{status,darkScene} from './notes.js'
 import {landscape,loadPhoto} from './scenes.js'
+import {makeGalaxyWallpaper} from './galaxy-wallpaper/wallpaper.js'
+import {handheldMotion} from './handheld.js'
+import {createVideoExport} from './video-export.js'
+import {makeCameraProcessing} from './camera-processing.js'
+import {videoCrop,videoPan} from './video-framing.js'
 let notes=true
 import {environment,residue} from './environment.js'
 import {makeCameraPass} from './optics.js'
@@ -115,8 +120,10 @@ function plate(w,h,r,d,b=0){
  return g
 }
 const phase={value:-1},azimuth={value:0},night={value:0},ambient={value:new T.Vector3()},tone={value:0}
-const capture=makeCameraPass(renderer,cam,tone)
-const power={value:1}
+const sensor=makeCameraProcessing(renderer)
+const capture=makeCameraPass(renderer,cam,tone,sensor)
+const power={value:1},screenBrightness={value:1.25}
+let previousProjection=null
 // The background is static, so cache its Gaussian blur once per scene.
 function sceneTextures(image){
  const soft=surface()
@@ -129,10 +136,10 @@ function blurWall(soft,image){
  soft.drawImage(image,0,0,W,H)
 }
 const backdrops=[]
-const liquid={windowSize:{value:new T.Vector2()},uiScale:{value:1},transmission:{value:.68},photoMode:{value:false},quick:{value:false},origin:{value:new T.Vector2()},keyDir:{value:new T.Vector2()},strength:{value:1},
+const liquid={windowSize:{value:new T.Vector2()},uiScale:{value:1},transmission:{value:0},photoMode:{value:false},quick:{value:false},origin:{value:new T.Vector2()},keyDir:{value:new T.Vector2()},strength:{value:1},
  showNote:{value:true},backdrop:{value:null},frosted:{value:null}}
 function material(mode,color=0xffffff){
- return new T.ShaderMaterial({uniforms:{...liquid,phase,azimuth,albedo:{value:new T.Color(color)},night,ambient,envMap:{value:environment},wear:{value:residue},power,wall:{value:tex}},vertexShader:`
+ return new T.ShaderMaterial({uniforms:{...liquid,phase,azimuth,albedo:{value:new T.Color(color)},night,ambient,envMap:{value:environment},wear:{value:residue},power,screenBrightness,wall:{value:tex}},vertexShader:`
  centroid varying vec3 localPos;centroid varying vec3 n,v;centroid varying vec2 st;
  void main(){localPos=position;vec4 p=modelViewMatrix*vec4(position,1.);n=normalMatrix*normal;v=-p.xyz;st=uv;gl_Position=projectionMatrix*p;}`,
  fragmentShader:`
@@ -204,12 +211,21 @@ logo.moveTo(0,.22);logo.bezierCurveTo(-.38,.41,-.6,.03,-.32,-.39);logo.bezierCur
 let emblem=add(new T.ShapeGeometry(logo.toShapes(false)),ink,0,0,.003,rear)
 let leaf=disk(.1,.392,.004,.144,ink,.004,rear);leaf.scale.z=.43;leaf.rotation.order='ZXY';leaf.rotation.z=.91
 const ray=new T.Raycaster(),pointers=new Map()
-let mode='rotate',yaw=-.13,pitch=-.035,roll=.083,x=0,y=0,zoom=1,fit,vx=0,vy=0,action='',last,dist,dirty=true,goal=null
+const mmPerUnit=33.02, sensorHeight=24.93, referenceFocal=48
+function initialDistance(){
+ const fit=Math.max(10,Math.min(innerWidth*.88/8.85,(innerHeight-(innerHeight<510?104:218))/7.37))
+ return mmPerUnit*innerHeight*referenceFocal/(sensorHeight*fit)
+}
+let referenceDistance=initialDistance(),cameraDistance=referenceDistance
+let referenceFraming=false,exporting=false
+let videoX=0,videoY=0
+let mode='rotate',yaw=-.13,pitch=-.035,roll=.083,x=0,y=0,vx=0,vy=0,action='',last,dist,dirty=true,goal=null
 function resize(){
+ previousProjection=null
  const quality=+$('quality').value,mm=+$('focal').value,stop=+$('aperture').value,offset=+$('focus').value,ev=+$('ev').value
 
  cam.far=4000
- cam.fov=2*Math.atan(12.465/mm)*180/Math.PI
+ cam.fov=2*Math.atan(sensorHeight/2/mm)*180/Math.PI
  $('mmVal').textContent=mm+' mm'
  $('fVal').textContent='ƒ/'+stop
  $('focusVal').textContent=offset===0?'0 mm':(offset<0?'向前 ':'向后 ')+Math.abs(offset)+' mm'
@@ -218,18 +234,19 @@ function resize(){
  const baseQuality=Math.min(quality,3)
  const ratio=Math.min(Math.max(baseQuality,quality?devicePixelRatio:1),Math.sqrt([8300000,4200000,6800000,9600000][baseQuality]/pixels))
  passCount=quality===5?16:quality===4?4:1
- const mobileLens=$('preset').value!=='custom'
- const samples=capture.configure(quality,mm,stop*(mobileLens?4:1),offset,ev,Math.floor(innerWidth*ratio),Math.floor(innerHeight*ratio))
+ const samples=capture.configure(quality,mm,stop,offset,ev,Math.floor(innerWidth*ratio),Math.floor(innerHeight*ratio))
  $('actual').textContent=Math.floor(innerWidth*ratio)+' × '+Math.floor(innerHeight*ratio)+'  ·  '+(samples?samples+'× MSAA':'无 MSAA')+'  ·  '+ratio.toFixed(2)+'×'
 
  previousState=null;
  cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()
  const outputRatio=Math.min(devicePixelRatio,ratio)
- if(renderer.getPixelRatio()!==outputRatio||canvas.style.width!==innerWidth+'px'||canvas.style.height!==innerHeight+'px'){renderer.setPixelRatio(outputRatio);renderer.setSize(innerWidth,innerHeight)}
- fit=Math.min(innerWidth*.88/8.85,(innerHeight-(innerHeight<510?104:218))/7.37)
- fit=Math.max(10,fit)
+ const size=renderer.getSize(new T.Vector2())
+ if(renderer.getPixelRatio()!==outputRatio||size.x!==innerWidth||size.y!==innerHeight){
+  renderer.setPixelRatio(outputRatio);renderer.setSize(innerWidth,innerHeight)
+ }
 }
-let previousState,passCount,pass=0;resize();window.onresize=resize
+let previousState,passCount,pass=0;resize()
+window.onresize=()=>{if(!exporting)resize()}
 function cast(e){
  const ndc=new T.Vector2(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2)
  ray.setFromCamera(ndc.multiplyScalar(1+.00225*ndc.lengthSq()),cam)
@@ -239,21 +256,40 @@ function hit(e){
  let uv=ray.intersectObject(screen)[0]?.uv
  if(uv)return [uv.x*W,(1-uv.y)*H]
 }
-function scale(s){zoom=clamp(s,.45,2.5);document.querySelector('output').value=Math.round(zoom*100)+'%'}
+function dolly(distanceMm){
+ referenceFraming=false
+ cameraDistance=clamp(distanceMm,referenceDistance/2.5,referenceDistance/.45)
+}
+function worldUnitsPerPixel(){
+ return 2*cameraDistance/mmPerUnit*Math.tan(T.MathUtils.degToRad(cam.fov/2))/innerHeight
+}
 function choose(m){mode=m;for(let k of ['rotate','move'])$(k).classList.toggle('on',m===k)}
 $('rotate').onclick=()=>choose('rotate');$('move').onclick=()=>choose('move')
-$('plus').onclick=()=>scale(zoom+.1);$('minus').onclick=()=>scale(zoom-.1)
+$('plus').onclick=()=>dolly(cameraDistance/1.1)
+$('minus').onclick=()=>dolly(cameraDistance*1.1)
 $('flip').onclick=()=>{goal=[Math.round(yaw/pi)*pi+pi,-.09,.04];vx=vy=0}
-function reset(){aim(false);note.x=90;note.y=174;sizeNote(note.w,note.h);x=y=vx=vy=0;scale(1);goal=[-.13+Math.round(yaw/(2*pi))*2*pi,-.035,.083];px=480;py=706;dirty=true;choose('rotate')}
+function reset(){aim(false);note.x=90;note.y=174;sizeNote(note.w,note.h);x=y=vx=vy=0;referenceDistance=initialDistance();dolly(referenceDistance);goal=[-.13+Math.round(yaw/(2*pi))*2*pi,-.035,.083];px=480;py=706;dirty=true;choose('rotate')}
 $('reset').onclick=reset
 $('power').onclick=()=>{power.value=1-power.value;$('power').classList.toggle('on',!power.value);previousState=null}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
-canvas.onwheel=e=>{e.preventDefault();scale(zoom*Math.exp(-e.deltaY*.001))}
-canvas.ondblclick=e=>{if(e.altKey||aiming)return;if(onNote(hit(e)))editNote();else if(!inside(hit(e)))reset()}
+canvas.onwheel=e=>{e.preventDefault();dolly(cameraDistance*Math.exp(e.deltaY*.001))}
+canvas.ondblclick=e=>{if(!e.altKey)pick(e)}
 function onNote(p){return notes&&power.value&&p&&p[0]>=note.x&&p[0]<=note.x+note.w&&p[1]>=note.y&&p[1]<=note.y+note.h}
 function inside(p){if(notes)return onNote(p);return power.value&&p&&p[0]>=px&&p[0]<=px+640&&p[1]>=py&&p[1]<=py+280}
-const mmPerUnit=33.02
-let aiming=false,tracked=null,focusDistance=600,locked=600,reticleTimer
+let aiming=false,tracked=null,focusDistance=cameraDistance,locked=cameraDistance,reticleTimer
+function updateFocus(target,mode,dt){
+ if(mode==='lock'||mode==='manual'||Math.abs(target-focusDistance)<.4){
+  focusDistance=target
+  return
+ }
+ // Lens travel follows optical power: a given distance change near
+ // the camera requires more travel than the same change farther away.
+ const currentPower=1000/focusDistance
+ const targetPower=1000/target
+ const response=targetPower>currentPower?.08:.11
+ const travel=(targetPower-currentPower)*-Math.expm1(-dt/response)
+ focusDistance=1000/(currentPower+travel)
+}
 function aim(active){
  aiming=active
  canvas.classList.toggle('aim',active)
@@ -265,6 +301,7 @@ function pick(e){
  const hit=ray.intersectObject(pad,true)[0]
  if(!hit)return
  tracked=pad.worldToLocal(hit.point.clone())
+ sensor.resetMeter()
  $('focusMode').value='track'
  $('focus').value=0
  $('focusVal').textContent='0 mm'
@@ -277,7 +314,8 @@ function pick(e){
 $('pickFocus').onclick=()=>{aim(!aiming);if(aiming)closePanel()}
 $('focusMode').onchange=()=>{
  const mode=$('focusMode').value
- locked=focusDistance
+ sensor.resetMeter()
+ if(mode==='lock')locked=focusDistance
  aim(mode==='track')
  if(aiming)closePanel()
  if(mode!=='manual'){$('focus').value=0;$('focusVal').textContent='0 mm'}
@@ -299,10 +337,10 @@ canvas.onpointerdown=e=>{
   const baseW=note.quick?724:604,baseH=note.quick?788:764
   a-=clamp(a-baseW/2,0,Math.max(0,note.w/u-baseW))
   b-=clamp(b-baseH/2,0,Math.max(0,note.h/u-baseH))
-  if(note.quick&&a<120&&b<90){$('view').click();action=''}
+  if(note.quick&&a<120&&b<90){setNotesVisible(false);action=''}
   else if(note.quick&&b<90&&a>484&&a<561){$('styleSelect').value='glass';styleNote();action=''}
   else if(note.quick&&b<90&&a>=561&&a<634){openTab('camera');action=''}
-  else if(note.quick&&(a>634&&b<90||a>623&&b>685)||!note.quick&&a>510&&b>672){action='';editNote()}else if(!note.quick&&a<201&&b<91){$('view').click();action=''}
+  else if(note.quick&&(a>634&&b<90||a>623&&b>685)||!note.quick&&a>510&&b>672){action='';editNote()}else if(!note.quick&&a<201&&b<91){setNotesVisible(false);action=''}
   else if(!note.quick&&a>330&&a<403&&b<90&&historyNotes.length){
    Object.assign(note,historyNotes.pop());storeNote();dirty=true;action=''
   }else{action='note';last=[p[0]-note.x,p[1]-note.y]}
@@ -321,7 +359,7 @@ canvas.onpointerdown=e=>{
 canvas.onpointermove=e=>{
  if(!pointers.has(e.pointerId))return
  pointers.set(e.pointerId,e)
- if(pointers.size>1){let d=distance();scale(zoom*d/Math.max(1,dist));dist=d;return}
+ if(pointers.size>1){const d=distance();dolly(cameraDistance*Math.max(1,dist)/Math.max(1,d));dist=d;return}
  if(!action||action==='pinch')return
  if(action==='resize'){
   const p=hit(e);if(p)sizeNote(Math.min(W-note.x-6,p[0]-note.x+last[0]),Math.min(H-note.y-6,p[1]-note.y+last[1]))
@@ -339,7 +377,11 @@ canvas.onpointermove=e=>{
  dirty=true;return
  }
  let dx=e.clientX-last.clientX,dy=e.clientY-last.clientY,dt=Math.max(8,e.timeStamp-last.timeStamp);last=e
- if(action==='move'){x+=dx;y+=dy}
+ if(action==='move'){
+  const unit=worldUnitsPerPixel()
+  x=clamp(x+dx*unit,-innerWidth*.46*unit,innerWidth*.46*unit)
+  y=clamp(y+dy*unit,-innerHeight*.43*unit,innerHeight*.43*unit)
+ }
  else{yaw+=dx*.007;pitch+=dy*.006;vx=clamp(dx*7/dt,-4,4);vy=clamp(dy*6/dt,-3,3)}
 }
 canvas.onpointerup=canvas.onpointercancel=e=>{
@@ -373,6 +415,7 @@ function editNote(){
  original=content();populate(original)
  $('editor').returnValue='';$('editor').showModal();$('bodyText').focus()
 }
+$('editText').onclick=()=>{setNotePanelOpen(false);editNote()}
 function updateDraft(){
  const count=note.lines($('bodyText').value).length
  $('warning').textContent=count>14?'排版后共 '+count+' 行，便签最多容纳 14 行。请缩短正文。':''
@@ -413,13 +456,13 @@ function lightChanged(){
  const [intensity,kelvin,tint]=values
  const linked=$('follow').checked
  const lightColor=(n)=>'rgb('+[1+(6500-kelvin)/13500,1,1+(kelvin-5700)/8000].map(k=>Math.round(n*k*intensity/100)).join(',')+')'
- document.body.style.background=linked?'radial-gradient(ellipse at 48% 38%,'+lightColor(62)+','+lightColor(18)+' 65%,#000)':'#000'
+ $('sceneBackdrop').style.background=linked?'radial-gradient(ellipse at 48% 38%,'+lightColor(62)+','+lightColor(18)+' 65%,#000)':'#000'
  $('bgHint').textContent=linked?'机身外的背景随环境亮度和光源色温变化。':'已固定为纯黑，调整灯光不会改变机身外的背景。'
  if(outerURL){
   const shade=linked?clamp(1-intensity/110,0,1):0
   const tint=linked?(kelvin<6500?'#ff974320':'#839cff19'):'#0000'
   const dim='rgba(0,0,0,'+shade+')'
-  document.body.style.background='linear-gradient('+dim+','+dim+'),linear-gradient('+tint+','+tint+'),url("'+outerURL+'") center / cover no-repeat #000'
+  $('sceneBackdrop').style.background='linear-gradient('+dim+','+dim+'),linear-gradient('+tint+','+tint+'),url("'+outerURL+'") center / cover no-repeat #000'
   $('bgHint').textContent='外景仅作取景背景，反射仍使用 HDR 全景。'
  }
  const offset=(6500-kelvin)/3200
@@ -430,6 +473,7 @@ function lightChanged(){
  $('tintVal').textContent=tint===0?'中性':(tint>0?'偏暖 ':'偏冷 ')+Math.abs(tint)
  document.querySelectorAll('[data-light]').forEach((el,i)=>el.classList.toggle('on',profiles[i].every((n,j)=>n===values[j])))
  previousState=null
+ sensor.resetMeter()
 }
 function applyLight(i){
  sliders.forEach((id,j)=>$(id).value=profiles[i][j]);lightChanged()
@@ -450,9 +494,10 @@ function contentMode(){
  if(note.photo&&!note.image)note.image=landscape('dusk')
  note.fit=$('fit').value
  $('fitRow').hidden=!note.photo;$('styleRow').hidden=note.photo
+ $('editTextRow').hidden=note.photo
  liquid.photoMode.value=note.photo;liquid.quick.value=!note.photo&&note.quick
  sizeNote(note.w,note.h)
- if(!notes)$('view').click()
+ setNotesVisible(true)
 }
 $('contentMode').onchange=$('fit').onchange=contentMode
 $('paperW').oninput=$('paperH').oninput=()=>sizeNote(+$('paperW').value,+$('paperH').value)
@@ -460,6 +505,7 @@ $('transmit').oninput=()=>{
  liquid.transmission.value=+$('transmit').value/100
  $('readT').textContent=$('transmit').value+'%';previousState=null
 }
+$('transmit').oninput()
 function styleNote(){
  const useExample=JSON.stringify(content())===JSON.stringify(note.quick?quickSample:sampleNote)
  note.quick=$('styleSelect').value==='quick';liquid.quick.value=note.quick
@@ -467,8 +513,9 @@ function styleNote(){
  sizeNote(note.quick?724:604,note.quick?788:764)
  contentMode()
 }
-const tabs=['appearance','camera','light']
+const tabs=['appearance','camera','light','render','video']
 function openTab(tab){
+ setNotePanelOpen(false)
  $('preferences').hidden=false
  $('preferences').scrollTop=0
  $('settings').classList.add('on');$('settings').setAttribute('aria-expanded','true')
@@ -476,14 +523,29 @@ function openTab(tab){
   $(id+'Panel').hidden=id!==tab;$(id).classList.toggle('on',id===tab)
   $(id).setAttribute('aria-expanded',String(id===tab))
  }
+ $('videoCropGuide').hidden=tab!=='video'
+ previousState=null
 }
 function closePanel(){
  $('preferences').hidden=true;$('settings').classList.remove('on');$('settings').setAttribute('aria-expanded','false')
+ $('videoCropGuide').hidden=true
+ previousState=null
+}
+function setNotePanelOpen(open){
+ if(open)closePanel()
+ $('notePanel').hidden=!open
+ $('view').classList.toggle('on',open)
+ $('view').setAttribute('aria-expanded',String(open))
+ if(open)$('notePanel').scrollTop=0
 }
 for(const tab of tabs)$(tab).onclick=()=>openTab(tab)
 $('settings').onclick=()=>$('preferences').hidden?openTab('appearance'):closePanel()
 $('closeSettings').onclick=closePanel
-window.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel()})
+window.addEventListener('keydown',e=>{
+ if(e.key!=='Escape')return
+ if(!$('notePanel').hidden){setNotePanelOpen(false);$('view').focus()}
+ closePanel()
+})
 $('brand').onchange=()=>document.querySelector('header strong').hidden=!$('brand').checked
 $('follow').onchange=lightChanged
 for(const id of ['caption','showStatus','snowIcon','charge']){
@@ -507,6 +569,17 @@ for(const id of ['ev','quality'])$(id).oninput=resize
 $('focus').oninput=()=>{$('focusMode').value='manual';aim(false);resize()}
 $('defaults').onclick=()=>{
  aim(false);tracked=null;$('focusMode').value='center';$('focus').value=0;$('ev').value=0;$('quality').value=2
+ $('renderMode').value='live';$('bounces').value='5';$('spp').value='32';$('traceScale').value='1'
+ $('ptFilter').value='on';$('stage').value='empty';invalidateTrace()
+ $('handheld').checked=false;$('shakeStrength').value='100';updateShakeControls()
+ $('videoRatio').value='3:4';$('videoSize').value='720';$('videoDuration').value='2.6';$('videoFPS').value='24'
+ videoX=videoY=0
+ updateVideoSpec()
+ $('videoRenderer').value='live';$('videoRenderer').onchange();$('videoSamples').value='16'
+ $('videoStatus').textContent=''
+ $('autoExposure').checked=true;$('autoWhite').checked=true;$('autoScreen').checked=false
+ $('screenOutput').value='125';$('lensGlow').value='45';$('shutter').value='60';photoSettings()
+ reset()
  $('preset').value='48';$('iris').value='2.8';presetChanged()
 }
 
@@ -534,9 +607,15 @@ function winter(){
  }
  return s.canvas
 }
+const galaxyBackground=7
+let galaxyWallpaper
 function selectBackground(i){
  $('wallChoice').value=i
- if(!backdrops[i]){
+ if(i===galaxyBackground){
+  galaxyWallpaper??=makeGalaxyWallpaper(renderer)
+  galaxyWallpaper.update(performance.now(),+$('frost').value,false)
+  backdrops[i]=galaxyWallpaper.textures
+ }else if(!backdrops[i]){
   const src=i===6?wallPhoto:i===5?landscape('dusk'):i===4?landscape('city'):i===3?surface().canvas:i===2?winter():i===1?bg.canvas:darkScene
   backdrops[i]=sceneTextures(src)
  }else{
@@ -547,18 +626,20 @@ function selectBackground(i){
  $('darkScene').classList.toggle('on',!i);$('colorScene').classList.toggle('on',i===1);$('winter').classList.toggle('on',i===2);$('blackScene').classList.toggle('on',i===3)
  previousState=null
 }
-$('wallChoice').onchange=()=>{selectBackground(+$('wallChoice').value);if(!notes)$('view').click()}
+$('wallChoice').onchange=()=>{selectBackground(+$('wallChoice').value);setNotesVisible(true)}
 let frostFrame
 $('frost').oninput=()=>{
  $('readF').textContent=$('frost').value+' px'
  cancelAnimationFrame(frostFrame);frostFrame=requestAnimationFrame(()=>selectBackground(+$('wallChoice').value))
 }
+$('readF').textContent=$('frost').value+' px'
 for(const kind of ['Outer','Wall','Photo']){
  const input=$(kind.toLowerCase()+'File')
+ const error=kind==='Photo'?$('noteFileError'):$('fileError')
  $('pick'+kind).onclick=()=>input.click()
  input.onchange=async()=>{
   const file=input.files[0];if(!file)return
-  input.value='';$('fileError').textContent=''
+  input.value='';error.hidden=true
   try{
    const image=await loadPhoto(file)
    if(kind==='Outer'){
@@ -568,20 +649,23 @@ for(const kind of ['Outer','Wall','Photo']){
     ctx.drawImage(image,(W-k*image.width)/2,(H-k*image.height)/2,k*image.width,k*image.height)
     wallPhoto=ctx.canvas
     backdrops[6]?.forEach(t=>t.dispose());delete backdrops[6]
-    $('wallChoice').lastElementChild.disabled=false;$('wallChoice').value=6;$('wallChoice').onchange()
+    $('wallChoice').querySelector('[value="6"]').disabled=false;$('wallChoice').value=6;$('wallChoice').onchange()
    }else{
     note.image=image;$('contentMode').value='photo';contentMode()
     const k=Math.min(950/image.width,804/image.height)
     sizeNote(image.width*k+32,image.height*k+32)
    }
   }catch{
-   openTab('appearance');$('fileError').textContent='无法打开此图片，请尝试 JPG、PNG 或 WebP。'
+   if(kind==='Photo')setNotePanelOpen(true)
+   else openTab('appearance')
+   error.textContent='无法打开此图片，请尝试 JPG、PNG 或 WebP。'
+   error.hidden=false
   }
  }
 }
 $('winter').onclick=()=>selectBackground(2)
 $('blackScene').onclick=()=>selectBackground(3)
-selectBackground(5)
+selectBackground(galaxyBackground)
 $('darkScene').onclick=()=>selectBackground(0)
 $('colorScene').onclick=()=>selectBackground(1)
 $('glassStrength').oninput=()=>{
@@ -590,33 +674,49 @@ $('glassStrength').oninput=()=>{
  previousState=null
 }
 $('glassStrength').oninput()
+$('resetNoteGlass').onclick=()=>{
+ for(const id of ['transmit','frost','glassStrength']){
+  const control=$(id)
+  control.value=control.defaultValue
+  control.dispatchEvent(new Event('input',{bubbles:true}))
+ }
+}
 
-$('view').onclick=()=>{
- notes=!notes;dirty=true
- $('view').classList.toggle('on',notes)
- $('view').title=notes?'切换到锁屏':'打开备忘录'
+function setNotesVisible(visible){
+ $('showNoteWindow').checked=visible
+ if(notes===visible)return
+ notes=visible;dirty=true
  if(notes&&playing){playing=false;clearInterval(timer)}
 }
-let pt=null,quietSince=0,started=false,finished=0
+$('view').onclick=()=>setNotePanelOpen($('notePanel').hidden)
+$('closeNotePanel').onclick=()=>{setNotePanelOpen(false);$('view').focus()}
+$('showNoteWindow').onchange=()=>setNotesVisible($('showNoteWindow').checked)
+let pt=null,quietSince=0,started=false,finished=0,tracePresented=false
 function invalidateTrace(){
  previousState=null
  $('tracing').hidden=$('renderMode').value!=='auto'
  $('traceStatus').textContent='实时预览'
 }
 for(const id of ['renderMode','spp','traceScale','ptFilter','stage','bounces'])$(id).onchange=invalidateTrace
+function startTrace(scale){
+ pt??=makeTrace(renderer,pad,screen,cam,tone,sensor)
+ pt.start({focus:focusDistance,focal:+$('focal').value,stop:+$('aperture').value,
+  ev:+$('ev').value,denoise:$('ptFilter').value==='on',bounces:+$('bounces').value,
+  stage:$('stage').value==='studio',scale,preview:capture.preview})
+}
 function traceFrame(){
  try{
   if(!started){
-   pt??=makeTrace(renderer,pad,screen,cam,tone)
-   pt.start({focus:focusDistance,focal:+$('focal').value,
-    stop:+$('aperture').value*($('preset').value==='custom'?1:4),ev:+$('ev').value,
-    denoise:$('ptFilter').value==='on',bounces:+$('bounces').value,stage:$('stage').value==='studio',scale:+$('traceScale').value})
+   startTrace(+$('traceScale').value)
    started=true
   }
   const limit=+$('spp').value
-  if(finished>=limit)return
-  finished=pt.step()
-  const message=finished===0?'编译或计算首帧…':(finished===limit?'完成':'路径追踪')+' · '+finished+' / '+limit+' spp'
+  if(finished>=limit&&tracePresented)return
+  const result=pt.step(limit)
+  finished=result.count
+  tracePresented=result.presented
+  const complete=finished>=limit&&tracePresented
+  const message=finished===0?'编译或计算首帧…':(complete?'完成':'路径追踪')+' · '+finished+' / '+limit+' spp'
   if($('traceStatus').textContent!==message)$('traceStatus').textContent=message
  }catch(error){
   renderer.setRenderTarget(null)
@@ -625,9 +725,34 @@ function traceFrame(){
   console.error(error);capture(scene,focusDistance,0,1)
  }
 }
-let then=performance.now(),minute=-1,prev=-1
-function frame(now){
- let dt=Math.min(.05,(now-then)/1000);then=now
+function photoSettings(){
+ sensor.configure({autoExposure:$('autoExposure').checked,autoWhite:$('autoWhite').checked,
+  glow:+$('lensGlow').value/100,shutter:+$('shutter').value})
+ $('screenOutputValue').textContent=$('screenOutput').value+'%'
+ $('lensGlowValue').textContent=$('lensGlow').value+'%'
+ previousState=null
+}
+for(const id of ['autoExposure','autoWhite','autoScreen','screenOutput','lensGlow','shutter'])$(id).oninput=photoSettings
+photoSettings()
+
+const projected=(x,y)=>new T.Vector3(x,y,0).applyMatrix4(screen.matrixWorld).project(cam).multiplyScalar(.5).addScalar(.5)
+function updateShutter(dt){
+ const origin=projected(-4,-3),right=projected(4,-3).sub(origin),top=projected(-4,3).sub(origin)
+ const transform=new T.Matrix3().set(right.x,top.x,origin.x,right.y,top.y,origin.y,0,0,1)
+ const strength=sensor.shutter&&dt>0?Math.min(3,1/(sensor.shutter*Math.max(.005,dt))):0
+ sensor.motionStrength.value=0
+ if(previousProjection&&strength&&Math.abs(transform.determinant())>.001){
+  const mapping=previousProjection.multiply(transform.clone().invert()).elements
+  const delta=sensor.motion.value.elements
+  for(let i=0;i<9;i++)delta[i]=(i%4===0?1:0)-mapping[i]
+  if(delta.some(value=>Math.abs(value)>.000015))sensor.motionStrength.value=strength
+ }
+ previousProjection=transform
+}
+
+let then=performance.now(),minute=-1,prev=-1,previousSceneState=null
+function frame(now,videoFrame){
+ const dt=videoFrame?.dt??Math.min(.05,(now-then)/1000);then=now
  if(playing){elapsed+=dt;if(elapsed>=120){elapsed=0;song=(song+1)%3}}
  let min=Math.floor(Date.now()/60000)
  if(notes){if(dirty||minute!==min){note.draw();minute=min;dirty=false}}else if(dirty||minute!==min||prev!==Math.floor(elapsed*12)){draw();dirty=false;minute=min;prev=Math.floor(elapsed*12)}
@@ -636,55 +761,292 @@ function frame(now){
  if(goal&&Math.abs(goal[0]-yaw)+Math.abs(goal[1]-pitch)+Math.abs(goal[2]-roll)<.0002){[yaw,pitch,roll]=goal;goal=null}
  if(Math.abs(vx)+Math.abs(vy)<.0002)vx=vy=0
  pitch=clamp(pitch,-1.45,1.45)
- // The mesh stays in physical units. Move the entrance pupil on the optical axis.
+ // Dolly on the optical axis while the model keeps its world transform.
  const focal=Number($('focal').value)
- const unit=1/(fit*zoom)
- cam.position.z=unit*innerHeight*focal/24.93
+ const showVideoPreview=!videoFrame&&!$('preferences').hidden&&!$('videoPanel').hidden
+ const framing=videoFrame?.framing??(showVideoPreview?currentVideoCrop():null)
+ if(referenceFraming)cameraDistance=mmPerUnit*focal*8.84/(sensorHeight*Math.min(1.08,cam.aspect*1.06))
+ const shake=handheldMotion(videoFrame?.time??now/1000,$('handheld').checked?+$('shakeStrength').value/100:0)
+ cam.position.set(shake.horizontal,shake.vertical,cameraDistance/mmPerUnit+shake.depth)
+ cam.rotation.set(shake.pitch,shake.yaw,shake.roll,'YXZ')
  cam.near=Math.max(.04,cam.position.z-6)
  cam.far=cam.position.z+6
  cam.updateProjectionMatrix()
  cam.updateMatrixWorld()
 
- x=clamp(x,-innerWidth*.46,innerWidth*.46);y=clamp(y,-innerHeight*.43,innerHeight*.43)
- pad.position.set(x*unit,(-y+10)*unit,0);pad.scale.setScalar(1)
+ const pan=framing?videoPan(framing,worldUnitsPerPixel()*innerHeight):{x:0,y:0}
+ pad.position.set(x+pan.x,-y+.16+pan.y,0)
  pad.rotation.set(pitch,yaw,roll,'ZXY')
  pad.updateMatrixWorld(true)
+ updateShutter(dt)
+ const brightness=+$('screenOutput').value/100
+ const autoBrightness=$('autoScreen').checked?T.MathUtils.lerp(.63,1.09,clamp(ambient.value.y,0,1)):1
+ const brightnessTarget=brightness*autoBrightness
+ const brightnessDelta=brightnessTarget-screenBrightness.value
+ screenBrightness.value=Math.abs(brightnessDelta)<.006?brightnessTarget:
+  screenBrightness.value+brightnessDelta*-Math.expm1(-dt*3.6)
+ sensor.adapt(dt)
+ const ae=sensor.uniforms.autoGain.value
+ const backdropGain='brightness('+2**((ae+(+$('ev').value))/2.2)+')'
+ if($('sceneBackdrop').style.filter!==backdropGain)$('sceneBackdrop').style.filter=backdropGain
+ const gainText=(ae>=0?'+':'')+ae.toFixed(2)+' EV'
+ if($('autoGainValue').textContent!==gainText)$('autoGainValue').textContent=gainText
  const focusMode=$('focusMode').value
- const center=cam.position.z*mmPerUnit
- let focalPlane=center
- if(focusMode==='track'&&tracked)focalPlane-=tracked.clone().applyMatrix4(pad.matrixWorld).z*mmPerUnit
+ const center=cam.position.distanceTo(pad.position)*mmPerUnit
+ const meterPosition=(tracked&&(focusMode==='track'||focusMode==='lock'))
+  ?tracked.clone() :new T.Vector3(0,0,screen.position.z)
+ meterPosition.applyMatrix4(pad.matrixWorld).project(cam)
+ sensor.meterAt(.5+.5*meterPosition.x,.5+.5*meterPosition.y)
+ let focalPlane=-pad.position.clone().applyMatrix4(cam.matrixWorldInverse).z*mmPerUnit
+ if(focusMode==='track'&&tracked)focalPlane=-tracked.clone().applyMatrix4(pad.matrixWorld).applyMatrix4(cam.matrixWorldInverse).z*mmPerUnit
  if(focusMode==='lock')focalPlane=locked
  if(focusMode==='manual')focalPlane+=Number($('focus').value)
- focusDistance=Math.max(focal+1,focalPlane)
+ const focusTarget=Math.max(focal+1,focalPlane)
+ updateFocus(focusTarget,focusMode,dt)
+ const focusing=Math.abs(focusDistance-focusTarget)>.4
  const readout='机身距离 '+Math.round(center)+' mm · 对焦 '+Math.round(focusDistance)+' mm'
  if($('distanceInfo').textContent!==readout)$('distanceInfo').textContent=readout
+ const focusStatus=focusMode==='lock'?'距离已锁定':focusing?'正在对焦…':''
+ if($('focusStatus').textContent!==focusStatus)$('focusStatus').textContent=focusStatus
+ const distanceLabel=Math.round(center)+' mm'
+ if($('cameraDistance').value!==distanceLabel)$('cameraDistance').value=distanceLabel
  liquid.showNote.value=notes
  liquid.origin.value.set(note.x,note.y)
  const angle=roll-2.26+.65*Math.sin(yaw)+.42*pitch+.0006*(note.x-note.y)
  liquid.keyDir.value.set(Math.cos(angle),Math.sin(angle))
  screen.material.uniforms.wall.value=notes?note.texture:tex
- let state=[notes,note.texture.version,yaw,pitch,roll,x,y,zoom,innerWidth,innerHeight,tex.version].join(',')
+ const treeVisible=notes&&power.value&&+$('wallChoice').value===galaxyBackground
+ if(videoFrame){
+   if(treeVisible)galaxyWallpaper.update(now,+$('frost').value,true,dt)
+   phase.value=-1
+   const meter=sensor.needsMeter(now)?now:null
+   if(!videoFrame.trace||meter!==null)capture(scene,focusDistance,0,1,false,meter)
+   return
+ }
+ if(showVideoPreview){
+   phase.value=-1
+   capture(scene,focusDistance,0,1,false,sensor.needsMeter(now)?now:null)
+   paintVideoPreview(framing,now)
+   previousState=null
+   return
+ }
+ const sceneState=[notes,note.texture.version,yaw,pitch,roll,x,y,cameraDistance,focusDistance,cam.position.x,cam.position.y,cam.position.z,
+  innerWidth,innerHeight,tex.version].join(',')
+ const state=[sceneState,sensor.motionStrength.value>0,screenBrightness.value,ae,...sensor.uniforms.whiteBalance.value].join(',')
  const auto=$('renderMode').value==='auto'
  const busy=pointers.size>0||playing||$('editor').open
- if(state!==previousState||busy&&started){
-   quietSince=now;started=false;finished=0
+ const changed=state!==previousState||(busy&&started)
+ if(sceneState!==previousSceneState||busy||previousState===null)quietSince=now
+ previousSceneState=sceneState
+ const treeGrowing=treeVisible&&!galaxyWallpaper.introComplete
+ const holdWallpaper=auto&&!busy&&!treeGrowing&&now-quietSince>600
+ const shouldTrace=holdWallpaper&&!changed
+ // Accumulate paths against one OLED frame. While interacting or playing
+ // the intro, the same live wallpaper feeds the OLED and glass.
+ const wallpaperChanged=treeVisible&&!holdWallpaper&&galaxyWallpaper.update(now,+$('frost').value,true)
+ const meter=!holdWallpaper&&sensor.needsMeter(now)?now:null
+ if(changed){
+   started=false;finished=0;tracePresented=false
    if(auto)$('traceStatus').textContent='实时预览'
    pass=0;phase.value=-1
-   capture(scene,focusDistance,0,1)
+   capture(scene,focusDistance,0,1,auto,meter)
    if(passCount===1)pass=1
- }else if(auto&&!busy&&now-quietSince>600){
+ }else if(shouldTrace){
    traceFrame()
+ }else if(wallpaperChanged){
+   phase.value=-1;pass=passCount
+   capture(scene,focusDistance,0,1,auto,meter)
  }else if(pass<passCount){
    phase.value=pass
    capture(scene,focusDistance,pass++,passCount)
+ }else if(meter!==null){
+   capture.meter(now)
  }
  const progress=passCount>1?'静止累积 '+pass+' / '+passCount+' 帧 · 48 点景深 · GGX 金属反射':''
  const badge=$('sampling')
- badge.hidden=!auto||busy||finished>=+$('spp').value||now-quietSince<520
+ badge.hidden=!auto||busy||treeGrowing||(finished>=+$('spp').value&&tracePresented)||now-quietSince<520
  if(!badge.hidden)badge.textContent=started?$('traceStatus').textContent:'正在准备路径追踪…'
  if($('progress').textContent!==progress)$('progress').textContent=progress
- previousState=state;requestAnimationFrame(frame)
+ previousState=state
 }
-requestAnimationFrame(frame)
+function animate(now){
+ if(!exporting)frame(now)
+ requestAnimationFrame(animate)
+}
+requestAnimationFrame(animate)
+
+function updateShakeControls(){
+ $('shakeValue').textContent=$('shakeStrength').value+'%'
+ $('shakeStrength').disabled=!$('handheld').checked
+ previousState=null
+}
+$('handheld').onchange=$('shakeStrength').oninput=updateShakeControls
+updateShakeControls()
+$('referenceShot').onclick=()=>{
+ goal=null;vx=vy=0;choose('rotate')
+ yaw=-.075;pitch=-.095;roll=.112;x=-.23;y=.56
+ referenceFraming=true
+ $('preset').value='48';presetChanged()
+ $('handheld').checked=true;updateShakeControls()
+ closePanel()
+}
+$('videoRenderer').onchange=()=>{
+ $('videoSamplesRow').hidden=$('videoRenderer').value!=='trace'
+}
+const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+function videoDimensions(){
+ const [horizontal,vertical]=$('videoRatio').value.split(':').map(Number)
+ const scale=+$('videoSize').value/Math.min(horizontal,vertical)
+ return [Math.round(horizontal*scale/2)*2,Math.round(vertical*scale/2)*2]
+}
+function currentVideoCrop(){
+ const [width,height]=videoDimensions()
+ return videoCrop(innerWidth,innerHeight,width/height,videoX,videoY)
+}
+const viewfinder=$('videoPreview')
+const finderContext=viewfinder.getContext('2d',{alpha:false})
+let framingPointer=null
+let finderFrameTime=null
+function paintVideoPreview(crop,now){
+ const {left,top,width,height,fullWidth,fullHeight}=crop
+ const guide=$('videoCropGuide').style
+ guide.left=left+'px';guide.top=top+'px';guide.width=width+'px';guide.height=height+'px'
+ const slot=$('videoViewfinder')
+ const scale=Math.min((slot.clientWidth-2)/width,(slot.clientHeight-2)/height)
+ if(scale<=0)return
+ const cssWidth=Math.round(width*scale),cssHeight=Math.round(height*scale)
+ const density=Math.min(devicePixelRatio||1,2)
+ const rasterWidth=Math.round(cssWidth*density),rasterHeight=Math.round(cssHeight*density)
+ if(viewfinder.width!==rasterWidth||viewfinder.height!==rasterHeight){
+  viewfinder.width=rasterWidth;viewfinder.height=rasterHeight
+  viewfinder.style.width=cssWidth+'px';viewfinder.style.height=cssHeight+'px'
+ }
+ finderContext.fillStyle='#000'
+ finderContext.fillRect(0,0,rasterWidth,rasterHeight)
+ const sx=canvas.width/fullWidth,sy=canvas.height/fullHeight
+ finderContext.drawImage(canvas,left*sx,top*sy,width*sx,height*sy,0,0,rasterWidth,rasterHeight)
+ finderFrameTime=now
+}
+function moveVideoSubject(dx,dy){
+ videoX=clamp(videoX+dx,-.7,.7)
+ videoY=clamp(videoY+dy,-.7,.7)
+}
+viewfinder.onpointerdown=event=>{
+ if(event.button!==0||framingPointer)return
+ viewfinder.setPointerCapture(event.pointerId)
+ framingPointer=event
+}
+viewfinder.onpointermove=event=>{
+ if(framingPointer?.pointerId!==event.pointerId)return
+ const bounds=viewfinder.getBoundingClientRect()
+ moveVideoSubject((event.clientX-framingPointer.clientX)/bounds.width,(event.clientY-framingPointer.clientY)/bounds.height)
+ framingPointer=event
+}
+viewfinder.onlostpointercapture=()=>{framingPointer=null}
+viewfinder.onkeydown=event=>{
+ const directions={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}
+ const direction=directions[event.key]
+ if(!direction)return
+ event.preventDefault()
+ const step=event.shiftKey?.05:.01
+ moveVideoSubject(direction[0]*step,direction[1]*step)
+}
+$('resetVideoPosition').onclick=()=>{videoX=videoY=0}
+function updateVideoSpec(){
+ const [width,height]=videoDimensions()
+ $('videoSpec').textContent=width+' × '+height+' · '+$('videoFPS').value+' fps'
+}
+for(const id of ['videoRatio','videoSize','videoFPS'])$(id).onchange=updateVideoSpec
+updateVideoSpec()
+let cancelVideo=false
+let videoURL
+$('cancelVideo').onclick=()=>{cancelVideo=true}
+$('videoProgress').addEventListener('cancel',event=>{event.preventDefault();cancelVideo=true})
+$('exportVideo').onclick=async()=>{
+ if(exporting)return
+ const duration=$('videoDuration')
+ if(!duration.reportValidity())return
+ const [width,height]=videoDimensions()
+ const fps=+$('videoFPS').value,total=Math.round(fps*+duration.value)
+ const framing=currentVideoCrop()
+ const trace=$('videoRenderer').value==='trace',samples=+$('videoSamples').value
+ const displayStatus=$('videoProgressText')
+ const progressBar=$('videoProgressBar')
+ const clock=performance.now()
+ const firstShakeTime=(finderFrameTime??clock)/1000
+ const originalDistance=cameraDistance
+ exporting=true;cancelVideo=false;goal=null;vx=vy=0
+ previousProjection=null
+ closePanel()
+ progressBar.max=total;progressBar.value=0
+ displayStatus.textContent='正在准备编码…'
+ $('videoProgress').showModal()
+ let encoder
+ try{
+  if(trace&&!renderer.extensions.has('EXT_color_buffer_float'))throw Error('此设备不支持浮点路径追踪。')
+  encoder=await createVideoExport({width,height,fps})
+  const output=document.createElement('canvas')
+  output.width=width;output.height=height
+  const ctx=output.getContext('2d',{alpha:false})
+  renderer.setPixelRatio(1);renderer.setSize(width,height,false)
+  cam.setViewOffset(framing.fullWidth,framing.fullHeight,framing.left,framing.top,framing.width,framing.height)
+  sensor.uniforms.sensorCrop.value.set(
+   framing.left/framing.fullWidth,1-(framing.top+framing.height)/framing.fullHeight,
+   framing.width/framing.fullWidth,framing.height/framing.fullHeight)
+  const quality=+$('quality').value
+  const supersample=Math.min(Math.max(1,quality),2,Math.sqrt(6800000/(width*height)))
+  capture.configure(quality,+$('focal').value,+$('aperture').value,+$('focus').value,+$('ev').value,
+   Math.floor(width*supersample),Math.floor(height*supersample))
+  for(let index=0;index<total&&!cancelVideo;index++){
+   await nextFrame()
+   if(cancelVideo)break
+   const time=index/fps
+   frame(clock+time*1000,{trace,time:firstShakeTime+time,dt:index===0?0:1/fps,framing})
+   if(trace){
+    startTrace(1)
+    let result
+    const deadline=performance.now()+120000
+    do{
+     result=pt.step(samples,true)
+     if(result.presented||cancelVideo)break
+     if(performance.now()>deadline)throw Error('路径追踪超时，请尝试较低的输出分辨率或实时渲染。')
+     displayStatus.textContent='第 '+(index+1)+' / '+total+' 帧 · '+result.count+' / '+samples+' 次采样'
+     await nextFrame()
+    }while(!cancelVideo)
+   }
+   if(cancelVideo)break
+   ctx.fillStyle='black';ctx.fillRect(0,0,width,height)
+   ctx.drawImage(canvas,0,0)
+   await encoder.write(output,index)
+   progressBar.value=index+1
+   displayStatus.textContent='已渲染 '+(index+1)+' / '+total+' 帧'
+  }
+  if(!cancelVideo){
+   const video=await encoder.finish()
+   if(!cancelVideo){
+    if(videoURL)URL.revokeObjectURL(videoURL)
+    videoURL=URL.createObjectURL(video)
+    const download=$('saveVideo')
+    download.href=videoURL
+    download.download='ipad-handheld-'+Date.now()+'.webm'
+    download.hidden=false
+   }
+  }
+  $('videoStatus').textContent=cancelVideo?'已取消导出。':'渲染完成，可以保存视频。'
+ }catch(error){
+  $('videoStatus').textContent='导出失败。'+error.message
+ }finally{
+  encoder?.close()
+  $('videoProgress').close()
+  cameraDistance=originalDistance
+  cam.clearViewOffset()
+  sensor.uniforms.sensorCrop.value.set(0,0,1,1)
+  then=performance.now();exporting=false
+  photoSettings()
+  resize()
+  openTab('video')
+  $('videoStatus').scrollIntoView({block:'nearest'})
+ }
+}
 
 

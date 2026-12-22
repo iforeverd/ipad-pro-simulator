@@ -1,6 +1,7 @@
 import * as T from 'three'
+import {cameraResponse} from './camera-processing.js'
 // Thin lens model in view space. Focus at the tablet centre, adjustable focal length, focus offset and f-stop.
-export function makeCameraPass(renderer,cam,tone){
+export function makeCameraPass(renderer,cam,tone,sensor){
  const floatOK=renderer.extensions.has('EXT_color_buffer_float')
  // Resolve geometry before the lens pass. Both attachments need the same sample count.
  const gl=renderer.getContext()
@@ -18,7 +19,7 @@ export function makeCameraPass(renderer,cam,tone){
  const resolution=new T.Vector2(),ratio={value:1},display=new T.Vector2()
  const camera=new T.OrthographicCamera(-1,1,1,-1,0,1)
  const lens=new T.ShaderMaterial({
-  uniforms:{high,prior,sampleIndex,ratio,lensParams,aa,tone,frame:{value:target.texture},depth:{value:target.depthTexture},resolution:{value:resolution},
+  uniforms:{...sensor.uniforms,high,prior,sampleIndex,ratio,lensParams,aa,tone,frame:{value:target.texture},depth:{value:target.depthTexture},resolution:{value:resolution},
     limits:{value:new T.Vector2(cam.near,cam.far)}},
   vertexShader:`varying vec2 st;
   void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}`,
@@ -27,6 +28,7 @@ export function makeCameraPass(renderer,cam,tone){
   uniform sampler2D frame,depth,prior;uniform bool high;uniform float sampleIndex;
   uniform float tone,aa,ratio;uniform vec4 lensParams;
   uniform vec2 resolution,limits;
+  ${cameraResponse}
   vec4 resolvePixel(vec2 uv){
     vec4 resolved=vec4(0.);
     if(ratio<1.05){resolved=textureLod(frame,uv,0.);}else{
@@ -49,18 +51,41 @@ export function makeCameraPass(renderer,cam,tone){
     for(int i=0;i<count;i++){
       float a=float(i)*2.399963+sampleIndex*1.32472;
       vec2 d=vec2(cos(a),sin(a))*sqrt((float(i)+.5)/float(count));
-      sum+=textureLod(frame,uv+d*diameter*.46/resolution,lod);
+      sum+=textureLod(frame,uv+d*diameter*.5/resolution,lod);
     }
     return sum/float(count);
+  }
+  float blurDiameter(float z){
+    float dist=limits.x*limits.y/(limits.y-z*(limits.y-limits.x));
+    float mm=lensParams.x;
+    float focus=lensParams.z;
+    float coc=resolution.y*(mm/lensParams.y)/24.93*mm/max(1.,focus-mm)*abs(1.-focus/(33.02*dist));
+    return min(coc,42.*ratio);
+  }
+  float silhouetteBlur(vec2 uv){
+    // Empty pixels have no subject depth. Find a nearby covered pixel
+    // whose circle of confusion can reach this point.
+    for(int ring=0;ring<5;ring++){
+      float distancePx=(1.+float(ring)*(1.+float(ring)))*ratio;
+      float diameter=0.;
+      for(int i=0;i<8;i++){
+        float angle=float(i)*.78539816;
+        vec2 tap=uv+vec2(cos(angle),sin(angle))*distancePx/resolution;
+        float z=texture2D(depth,tap).x;
+        if(z<1.&&textureLod(frame,tap,0.).a>.5)diameter=max(diameter,blurDiameter(z));
+      }
+      if(diameter*.5+ratio>=distancePx&&diameter>.65*ratio)return diameter;
+    }
+    return 0.;
   }
   vec4 accumulate(vec4 current){
     if(sampleIndex<.5)return current;
     return mix(texture2D(prior,st),current,1./(sampleIndex+1.));
   }
   void main(){
-    vec2 q=st-.5;
+    vec2 q=sensorUV(st)-.5;
     float rr=dot(q,q);
-    vec2 uv=st+q*(.009*rr);
+    vec2 uv=distortedUV(st);
     float z=texture2D(depth,uv).x;
     vec4 original=resolvePixel(uv);
     // Resolve fractional coverage after lens distortion, including the outside
@@ -69,38 +94,30 @@ export function makeCameraPass(renderer,cam,tone){
     vec4 l=textureLod(frame,uv-dx,0.),r=textureLod(frame,uv+dx,0.);
     vec4 t=textureLod(frame,uv-dy,0.),b=textureLod(frame,uv+dy,0.);
     vec4 filtered=mix(original,.44*original+.14*(l+r+t+b),aa*(1.-smoothstep(1.,2.,ratio)));
-    if(filtered.a<.001){gl_FragColor=accumulate(vec4(0.));return;}
-    float dist=limits.x*limits.y/(limits.y-z*(limits.y-limits.x));
-    float mm=lensParams.x;
-    float focus=lensParams.z;
-    float coc=resolution.y*(mm/lensParams.y)/24.93*mm/(focus-mm)*abs(1.-focus/(33.02*dist));
-    // At a silhouette the resolved depth may come from an uncovered sample.
-    float interior=smoothstep(.8,1.,filtered.a);
-    float diameter=clamp(coc,1.,min(40.,resolution.y*.026))*interior;
-    vec4 src=original;
-    if(diameter>ratio)src=mix(src,diskBlur(uv,diameter),smoothstep(ratio,ratio*2.5,diameter));
-    vec3 c=src.rgb;
-    vec3 bloom=textureLod(frame,uv,3.1).rgb*.015+textureLod(frame,uv,5.1).rgb*.008;
+    float diameter=0.;
+    if(z<1.&&filtered.a>.5){
+      diameter=blurDiameter(z);
+    }else{
+      // A coarse coverage lookup limits the depth search to the silhouette.
+      float coarseLod=log2(42.*ratio);
+      if(textureLod(frame,uv,coarseLod).a>.001)diameter=silhouetteBlur(uv);
+    }
     vec3 contrast=max(abs(l.rgb-r.rgb),abs(t.rgb-b.rgb));
     float edge=smoothstep(.018,.18,max(contrast.r,max(contrast.g,contrast.b)));
-    float weight=max(1.-interior,edge*.38*(1.-smoothstep(1.,2.5,diameter)));
-    c=mix(c/max(.001,src.a),filtered.rgb/filtered.a,weight)+bloom;
-    c*=exp2(lensParams.w)*(1.065-.46*rr);
-    // Stronger color cast in shadows, preserving near-white screen highlights.
-    float shadows=1.-smoothstep(.005,.22,max(c.r,max(c.g,c.b)));
-    c*=exp2(tone*mix(vec3(.11,-.035,-.31),vec3(.55,-.07,-.52),shadows));
-    vec3 excess=max(c-.68,0.);
-    c=min(c,vec3(.68))+excess/(1.+excess/.32);
-    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))))-.5;
-    c=pow(max(vec3(0.),c),vec3(.454545))+grain*.009*smoothstep(0.,.002,max(c.r,max(c.g,c.b)));
-    gl_FragColor=accumulate(vec4(c*filtered.a,filtered.a));
+    vec4 src=mix(original,filtered,edge*.38);
+    if(diameter>.65*ratio)src=mix(src,diskBlur(uv,diameter),smoothstep(.65*ratio,2.*ratio,diameter));
+    if(src.a<.001){gl_FragColor=accumulate(vec4(0.));return;}
+    vec3 bloom=textureLod(frame,uv,3.1).rgb*.015+textureLod(frame,uv,5.1).rgb*.008;
+    vec3 c=photoResponse(src.rgb/src.a+bloom,lensParams.w,tone,rr);
+    gl_FragColor=accumulate(vec4(c*src.a,src.a));
   }`
  })
  const plane=new T.Mesh(new T.PlaneGeometry(2,2),lens)
  const history=[0,1].map(()=>new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:floatOK?T.HalfFloatType:T.UnsignedByteType}))
+ const preview=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
  const copy=new T.ShaderMaterial({uniforms:{image:{value:null}},vertexShader:lens.vertexShader,
    fragmentShader:'varying vec2 st;uniform sampler2D image;void main(){gl_FragColor=texture2D(image,st);}'})
- function render(scene,focus,index,total){
+ function render(scene,focus,index,total,savePreview=false,meterTime=null){
    lensParams.value.z=focus
    lens.uniforms.limits.value.set(cam.near,cam.far)
    high.value=total>1
@@ -118,17 +135,20 @@ export function makeCameraPass(renderer,cam,tone){
    }
    renderer.setRenderTarget(target);renderer.render(scene,cam)
    if(total>1)cam.updateProjectionMatrix()
+   if(meterTime!==null)sensor.measure(target.texture,meterTime)
    plane.material=lens
    prior.value=null
-   if(total>1){
-     const out=history[index%2]
+   if(total>1||savePreview){
+     const out=total>1?history[index%2]:preview
      out.setSize(display.x,display.y)
      if(index)prior.value=history[1-index%2].texture
      renderer.setRenderTarget(out);renderer.render(plane,camera)
      plane.material=copy;copy.uniforms.image.value=out.texture
    }
-   renderer.setRenderTarget(null);renderer.render(plane,camera)
+   sensor.begin();renderer.render(plane,camera);sensor.present()
  }
+ render.preview=preview.texture
+ render.meter=now=>sensor.measure(target.texture,now)
  render.configure=(quality,mm,stop,offset,ev,width,height)=>{
    if(quality<4)for(const h of history)h.setSize(1,1)
    resolution.set(width,height)
