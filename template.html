@@ -1,0 +1,139 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1,user-scalable=no"><title>iPad Pro</title>
+<style>
+*{box-sizing:border-box}body{height:100vh;margin:0;background:radial-gradient(ellipse at 48% 38%,#272932,#101116 63%,#08090c);color:white;font:14px Arial,"Microsoft Yahei",sans-serif;overflow:hidden;user-select:none}
+canvas{position:fixed;inset:0;touch-action:none;cursor:grab;filter:drop-shadow(0 30px 28px #0009)}canvas:active{cursor:grabbing}
+header,footer,nav,button,strong{display:flex;align-items:center}header,footer{position:fixed;left:0;right:0;pointer-events:none}header{top:0;padding:24px 3%;justify-content:space-between}strong{font-size:19px;letter-spacing:-.6px;gap:11px}
+nav{gap:5px;pointer-events:auto}button{border:none;cursor:pointer;color:#ccced6;background:transparent;border-radius:30px;height:40px;min-width:40px;justify-content:center;gap:8px;font:inherit}
+button:hover{background:#ffffff18;color:white}button.on{background:#f3f4fa;color:#14151a}svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+small{color:#b2b5c1;font:12px Arial;letter-spacing:.4px;border:1px solid #ffffff29;padding:4px 9px;border-radius:7px}strong svg{width:28px;height:30px}footer{bottom:4%;justify-content:center;gap:12px}footer nav,header button{background:#202126dc;border:1px solid #ffffff20;box-shadow:0 5px 20px #0003;backdrop-filter:blur(18px)}footer nav{padding:5px;border-radius:40px}footer nav:first-child button{padding:0 18px}output{width:47px;text-align:center;font-variant-numeric:tabular-nums}header nav{gap:12px}
+@media(max-width:540px){footer nav:first-child button{padding:0 10px;gap:4px}footer,footer nav{gap:2px}button{min-width:32px;height:36px}footer nav{padding:3px}output{width:39px;font-size:12px}header{padding:16px}header button{width:36px}}
+@media(max-height:510px){header{padding:8px}footer{bottom:7px;transform:scale(.84)}}
+dialog{color:white;background:#272425f5;border:1px solid #ffffff4d;border-radius:24px;padding:24px;width:min(370px,92vw)}dialog::backdrop{background:#0008}dialog input{font:inherit;display:block;background:#ffffff10;border:0;border-radius:10px;color:white;padding:12px;margin:8px 0 18px;width:100%}dialog nav{justify-content:space-between}
+@media(max-width:400px){header nav{gap:4px}small{display:none}}
+
+#lightPanel{position:fixed;right:3%;top:76px;width:min(310px,94vw);max-height:calc(100dvh - 92px);overflow:auto;padding:18px;border:1px solid #ffffff28;border-radius:22px;background:#202127ed;backdrop-filter:blur(24px);box-shadow:0 12px 38px #0008}
+#lightPanel label{display:block;margin-top:15px;color:#dddfe7}
+#lightPanel input{display:block;width:100%;margin:10px 0 0;accent-color:white}
+#lightPanel span{float:right;color:#babdca;font-variant-numeric:tabular-nums}
+#lightPanel nav{justify-content:space-between}#lightPanel button{font-size:13px;padding:0 10px;height:34px}
+dialog{background:#242529fa;width:min(408px,94vw);max-height:92dvh}
+dialog textarea{display:block;width:100%;height:clamp(120px,34vh,278px);background:#151619;border:1px solid #ffffff24;border-radius:12px;color:white;resize:vertical;font:16px/1.45 "Segoe UI",sans-serif;padding:12px;margin:10px 0}
+dialog input{font-size:16px;margin-bottom:12px}dialog button{padding:0 12px}
+#warning{color:#ffc485}#warning:empty{display:none}
+@media(min-width:960px){dialog{margin:auto 4vw auto auto}}
+@media(max-width:500px){header nav{gap:4px}small{display:none}strong{gap:4px;font-size:16px}#lightPanel{top:60px}}
+@media(max-width:355px){strong svg{display:none}header{padding:10px 6px}}
+#lightPanel #night{appearance:none;width:44px;height:26px;border-radius:20px;margin:0;cursor:pointer;background:#62636a;padding:3px}
+#night:before{content:"";display:block;width:20px;height:20px;border-radius:50%;background:white;transition:transform .15s}
+#lightPanel #night:checked{background:#32c861}#night:checked:before{transform:translateX(18px)}
+
+#cameraPanel{position:fixed;top:76px;right:3%;width:min(324px,94vw);max-height:calc(100dvh - 90px);overflow:auto;background:#1b1c20f7;padding:18px 20px 20px;border:1px solid #ffffff29;border-radius:22px;box-shadow:0 10px 40px #0008;backdrop-filter:blur(22px)}
+#cameraPanel nav{justify-content:space-between}#cameraPanel span{float:right;color:#bdc3cf;font-variant-numeric:tabular-nums}
+#cameraPanel label{display:block;margin-top:16px}#cameraPanel select{margin-top:8px;width:100%;background:#35363c;color:white;outline-offset:2px;padding:9px;border:0;border-radius:9px;font:inherit}
+#cameraPanel input{width:100%;display:block;margin:10px 0;accent-color:white}
+#cameraPanel p{color:#b7bbc6;font-size:12px;margin:8px 0}
+#cameraPanel button{height:30px;padding:0 10px;font-size:13px}
+@media(max-width:610px){header nav{gap:4px}small{display:none}header{padding:12px}header button{width:35px;min-width:32px;height:35px}strong{font-size:15px;gap:6px}#cameraPanel{top:60px}}
+@media(max-width:385px){strong svg{display:none}header{padding:10px 5px}}
+@media(max-width:320px){header button{width:32px}strong{font-size:13px}}
+
+body{background:#000}header{justify-content:flex-end}header strong{margin-right:auto}
+[hidden]{display:none!important}
+#preferences{position:fixed;right:3%;top:76px;width:min(340px,94vw);max-height:calc(100dvh - 90px);overflow:auto;background:#1b1c20fa;border:1px solid #ffffff26;border-radius:23px;box-shadow:0 15px 48px #000b;color:#efeff4;scrollbar-width:thin;padding:12px 18px 20px;color-scheme:dark}
+#preferences aside{position:static;margin:0;padding:0;border:0;background:none;box-shadow:none;width:100%;max-height:none;overflow:visible}
+.settingsTitle{justify-content:space-between;font-size:17px}
+.tabs{margin:7px 0 16px;background:#08080b80;padding:4px;border-radius:15px}
+.tabs button{flex:1;height:33px;border-radius:12px}
+.tabs svg{display:none}
+#appearancePanel label{display:flex;align-items:center;justify-content:space-between;min-height:42px}
+#appearancePanel h4{font-size:12px;color:#a4a5ae;margin:16px 0 4px;padding-top:12px;border-top:1px solid #ffffff16}
+#appearancePanel p{font-size:12px;color:#b2b5bd;line-height:1.55;margin:0}
+#appearancePanel input[type=checkbox]{appearance:none;background:#595962;border-radius:20px;width:42px;height:25px;padding:3px;cursor:pointer}
+#appearancePanel input[type=checkbox]:before{content:"";display:block;width:19px;height:19px;border-radius:50%;background:white}
+#appearancePanel input:checked{background:#34c759}
+#appearancePanel input:checked:before{transform:translateX(17px)}
+#appearancePanel select{padding:7px;border-radius:9px;background:#37383e;color:white;font:inherit}
+#closeLight,#closeCamera{display:none}
+#preferences #lightPanel button{min-width:0;padding:0 7px}
+@media(max-width:610px){#preferences{top:58px;max-height:calc(100dvh - 66px)}}
+
+#reticle{position:fixed;width:54px;height:54px;border:1.5px solid #ffd645;border-radius:9px;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 3px #0005}
+#cameraPanel #pickFocus{background:#383940;width:100%;margin-top:10px}
+#cameraPanel #pickFocus.on{background:#ffdb62;color:#191919}
+#cameraPanel #distanceInfo{color:#ffdb62}
+canvas.aim{cursor:crosshair}
+#sampling{position:fixed;bottom:14%;left:50%;transform:translateX(-50%);font-size:12px;border-radius:16px;color:#eee;padding:6px 12px;background:#191a20dd;pointer-events:none;white-space:nowrap}
+#appearancePanel input[type=range]{width:43%;accent-color:#fff}
+#appearancePanel output{font-size:12px;color:#ccc;font-variant-numeric:tabular-nums}
+#appearancePanel .pick{background:#36363d;border-radius:10px;font-size:13px;padding:0 10px;height:32px}
+#appearancePanel .pick:hover{background:#484850}
+#appearancePanel .choices{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
+#appearancePanel .choices select{max-width:59%}
+#appearancePanel #fileError{color:#ffab91}
+#appearancePanel [hidden]{display:none!important}
+</style>
+<canvas></canvas><div id="sampling" hidden></div><div id="reticle" hidden></div><header><strong><svg viewBox="0 0 30 30"><g transform="rotate(-14 15 15)"><rect x="5" y="3" width="20" height="24" rx="4"/><path d="M12 23h6"/></g></svg>iPad Pro <small>13″ &nbsp; M5</small></strong><nav><button id="settings" aria-expanded="false" title="设置" aria-label="设置"></button><button id="view" class="on" title="切换到锁屏" aria-label="切换备忘录和锁屏"></button><button id="power" title="熄屏 / 亮屏" aria-label="熄屏 / 亮屏"></button><button id="reset" title="恢复初始视角" aria-label="恢复初始视角"></button><button id="full" title="全屏" aria-label="全屏"></button></nav></header>
+<footer><nav><button id="rotate" class="on">旋转</button><button id="move">移动</button><button id="flip">翻面</button></nav><nav><button id="minus" aria-label="缩小"></button><output>100%</output><button id="plus" aria-label="放大"></button></nav></footer>
+<aside id="preferences" hidden>
+<nav class="settingsTitle"><b>设置</b><button id="closeSettings" aria-label="关闭设置">✕</button></nav>
+<nav class="tabs"><button id="appearance">显示</button><button id="camera" title="镜头与抗锯齿" aria-label="镜头与抗锯齿" aria-expanded="false">镜头</button><button id="light" title="环境光" aria-expanded="false" aria-label="环境光">灯光</button></nav>
+<section id="appearancePanel">
+<h4>机身外背景</h4>
+<div class="choices"><select id="outside" aria-label="机身外背景"><option value="plain">纯黑 / 环境光</option><option value="city">窗外夜景</option><option value="dusk">暮色山峦</option><option value="custom" disabled>本地照片</option></select><button class="pick" id="pickOuter">导入背景</button></div>
+<input hidden type="file" accept="image/*" id="outerFile">
+<label>背景跟随环境光<input id="follow" type="checkbox" role="switch"></label>
+<p id="bgHint">已固定为纯黑，调整灯光不会改变机身外的背景。</p>
+<h4>屏幕壁纸</h4>
+<div class="choices"><select id="wallChoice" aria-label="屏幕壁纸"><option value="3">纯黑</option><option value="2">初雪</option><option value="0">深色代码</option><option value="1">流光</option><option value="4">城市夜景</option><option value="5">暮色山峦</option><option value="6" disabled>本地照片</option></select><button class="pick" id="pickWall">导入壁纸</button></div>
+<input hidden type="file" accept="image/*" id="wallFile">
+<h4>浮动窗口</h4>
+<div class="choices"><select id="contentMode" aria-label="窗口内容"><option value="text">文字便签</option><option value="photo">纯图展示</option></select><button class="pick" id="pickPhoto">导入图片</button></div>
+<input hidden type="file" accept="image/*" id="photoFile">
+<p id="fileError" role="alert"></p>
+<label id="fitRow">图片适配<select id="fit"><option value="contain">完整显示</option><option value="cover">填满裁剪</option></select></label>
+<label id="styleRow">窗口样式<select id="styleSelect"><option value="glass">液态玻璃</option><option value="quick">快速备忘录</option></select></label>
+<label>宽度<input type="range" id="paperW" min="300" max="1588"><output id="readW"></output></label>
+<label>高度<input type="range" id="paperH" min="240" max="1139"><output id="readH"></output></label>
+<label>透光率<input type="range" id="transmit" min="0" max="100" value="68"><output id="readT">68%</output></label>
+<label>磨砂<input type="range" id="frost" min="0" max="42" value="19"><output id="readF">19 px</output></label>
+<p>拖动窗口右下角调整大小，双击窗口编辑文字或换图。纯黑壁纸下看不到透色。</p>
+<h4>标注与状态栏</h4>
+<label>左上角机型标注<input type="checkbox" id="brand" checked role="switch"></label>
+<label>屏幕左上角标题或时间<input type="checkbox" id="caption" checked role="switch"></label>
+<label>右上角状态栏<input type="checkbox" id="showStatus" checked role="switch"></label>
+<label>雪花图标<input type="checkbox" id="snowIcon" checked role="switch"></label>
+<label>显示充电中<input type="checkbox" id="charge" checked role="switch"></label>
+
+</section>
+<aside id="cameraPanel" hidden>
+<nav><b>镜头与画质</b><button id="defaults">恢复默认</button><button id="closeCamera" aria-label="关闭">✕</button></nav>
+<label>渲染方式<select id="renderMode"><option value="live">实时渲染</option><option value="auto">自动 · 静止后路径追踪</option></select></label>
+<section id="tracing" hidden>
+<p id="traceStatus" role="status"></p>
+<label>路径深度<select id="bounces"><option value="2">2 次交点</option><option value="5" selected>5 次交点</option><option value="9">9 次交点</option><option value="13">13 次交点</option></select></label>
+<label>每像素采样<select id="spp"><option>8</option><option selected>32</option><option>128</option><option>512</option></select></label>
+<label>追踪分辨率<select id="traceScale"><option value=".5">50% · 预览</option><option value=".75">75%</option><option selected value="1">100%（上限 480 万像素）</option></select></label>
+<label>降噪<select id="ptFilter"><option value="on">边缘保留降噪</option><option value="off">原始采样</option></select></label><label>反射环境<select id="stage"><option value="empty">悬浮 · 无额外反光板</option><option value="studio">摄影棚 · 台面与两侧反光板</option></select></label>
+<p>亮屏会向周围发光。暗室中选择摄影棚，能更清楚看到反弹光。静止 0.6 秒后开始追踪。</p>
+</section>
+<label>实时抗锯齿<select id="quality"><option value="0">关闭 · 1×</option><option value="1">均衡 · 多重采样</option><option value="2" selected>高清 · 2× 超采样 + 多重采样</option><option value="3">精细 · 3× 超采样 + 多重采样</option><option value="4">超精细 · 4 帧累积</option><option value="5">摄影 · 16 帧累积</option></select></label>
+<p id="actual"></p><p id="progress"></p>
+<label>iPhone 18 Pro 镜头<select id="preset"><option value="custom">自定义</option><option value="13">0.5× · 13 mm · 超广角</option><option value="24">1× · 24 mm · 主摄</option><option value="48" selected>2× · 48 mm · 主摄裁切</option><option value="100">4× · 100 mm · 长焦</option><option value="200">8× · 200 mm · 长焦裁切</option></select></label><label id="irisLabel">主摄光圈<select id="iris"><option>1.48</option><option>1.8</option><option selected>2.8</option><option>4.0</option></select></label><p>按等效焦距模拟透视，切换时自动调整机位以保持构图。</p><label>焦距<span id="mmVal"></span><input id="focal" type="range" min="13" max="200" value="48"></label>
+<label>光圈<span id="fVal"></span><input id="aperture" type="range" min="1.4" max="22" step="0.01" value="2.8"></label>
+<label>对焦方式<select id="focusMode"><option value="center">机身中心</option><option value="track">点击对焦 · 跟随选中点</option><option value="lock">锁定对焦距离</option><option value="manual">手动偏移</option></select></label><button id="pickFocus">在平板上选取焦点</button><p id="distanceInfo"></p><label>对焦偏移<span id="focusVal"></span><input id="focus" type="range" min="-120" max="120" step="2" value="0"></label>
+<label>曝光补偿<span id="evVal"></span><input id="ev" type="range" min="-2" max="2" value="0" step=".1"></label>
+
+</aside>
+<aside id="lightPanel" hidden>
+<nav><b>环境光</b><button id="closeLight" aria-label="关闭">✕</button></nav>
+<nav><button data-light="0">暖光</button><button data-light="1">中性</button><button data-light="2">冷光</button><button data-light="3">暗室</button></nav>
+<label>环境亮度<span id="intVal"></span><input id="int" type="range" min="0" max="180"></label>
+<label>全景旋转<span id="angleVal">0°</span><input id="envAngle" type="range" min="-180" max="180" value="0"></label><label>光源色温<span id="tempVal"></span><input id="temp" type="range" min="2700" max="8500" step="100"></label>
+<label>相机色调<span id="tintVal"></span><input id="tint" type="range" min="-100" max="100"></label>
+<hr style="margin:20px 0 14px;border:0;border-top:1px solid #ffffff28"><label style="display:flex;align-items:center;justify-content:space-between"><b>屏幕夜览</b><input id="night" type="checkbox" role="switch" checked></label>
+<label>暖度<span id="warmVal"></span><input id="warm" type="range" min="0" max="100" value="32"></label>
+<hr style="margin:18px 0;border:0;border-top:1px solid #ffffff28"><nav><b>屏幕壁纸</b><button id="blackScene">纯黑</button><button id="winter">初雪</button><button id="darkScene" class="on">深色</button><button id="colorScene">壁纸</button></nav>
+<label>液态玻璃强度<span id="glassVal"></span><input id="glassStrength" type="range" min="0" max="160" value="100"></label></aside>
+</aside><dialog id="editor"><form method="dialog"><label>便签正文<textarea id="bodyText" autofocus></textarea></label><p id="warning"></p><label>署名<input id="to" maxlength="24"></label><label>祝福语<input id="wish" maxlength="28"></label><nav><button value="cancel" formnovalidate>取消</button><button type="button" id="restore">恢复示例</button><button class="on" value="save">完成</button></nav></form></dialog>
+<script>/*APP*/</script></html>
+

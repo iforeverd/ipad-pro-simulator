@@ -1,0 +1,38 @@
+const {chromium}=require('playwright-core')
+;(async()=>{
+const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
+try{
+const p=await b.newPage({viewport:{width:960,height:740}})
+p.on('pageerror',e=>{console.error(e.message);process.exitCode=1})
+p.on('console',m=>{if(m.type()==='error'){console.error(m.text().slice(0,800));process.exitCode=1}})
+await p.goto(require('url').pathToFileURL(require('path').resolve('index.html')).href)
+const shot=async name=>{await p.waitForTimeout(420);await p.screenshot({path:name+'.png'})}
+await shot('glass-default')
+await p.mouse.move(445,476);await p.mouse.down();await p.mouse.move(520,494,{steps:4});await p.mouse.up()
+const width=await p.inputValue('#paperW')
+console.log('resized width',width)
+if(+width<=604)throw Error('Resize failed')
+await shot('glass-resize')
+await p.click('#settings')
+await p.selectOption('#outside','city');await p.selectOption('#wallChoice','5')
+await shot('glass-ui')
+await p.click('#closeSettings');await shot('glass-text')
+await p.click('#settings')
+for(const id of ['outerFile','wallFile','photoFile'])await p.setInputFiles('#'+id,'glass-text.png')
+await p.waitForFunction(()=>document.getElementById('contentMode').value==='photo')
+await p.selectOption('#outside','city')
+await p.selectOption('#wallChoice','4')
+await p.click('#closeSettings');await shot('glass-photo')
+await p.click('#settings')
+if(process.argv.includes('--trace')){
+ await p.click('#camera');await p.selectOption('#renderMode','auto')
+ await p.selectOption('#traceScale','.5');await p.selectOption('#spp','8')
+ await p.click('#closeSettings')
+ await p.waitForFunction(()=>document.getElementById('traceStatus').textContent.includes('完成'),null,{timeout:90000})
+ await shot('glass-trace')
+ await p.click('#settings');await p.click('#camera');await p.selectOption('#renderMode','live');await p.click('#appearance')
+}
+await p.selectOption('#contentMode','text');await p.selectOption('#styleSelect','quick')
+await p.click('#closeSettings');await shot('glass-quick')
+}finally{await b.close()}
+})()

@@ -1,0 +1,30 @@
+const {chromium}=require('playwright-core')
+;(async()=>{
+const b=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
+try{
+const p=await b.newPage({viewport:{width:760,height:610}})
+p.on('pageerror',e=>{console.error(e);process.exitCode=1})
+p.on('console',m=>{if(m.type()!=='log')console.log(m.text().slice(0,1000));if(m.type()==='error')process.exitCode=1})
+await p.goto(require('url').pathToFileURL(require('path').resolve('index.html')).href)
+const tap=id=>p.click('#'+id)
+const done=async name=>{
+ await p.waitForFunction(()=>/完成|回退/.test(document.getElementById('traceStatus').textContent),null,{timeout:90000})
+ console.log(name,await p.textContent('#traceStatus'))
+ await p.screenshot({path:name+'.png'})
+}
+await tap('settings');await tap('camera')
+await p.selectOption('#renderMode','auto')
+await p.selectOption('#traceScale',process.argv[2]||'.5')
+await p.selectOption('#spp',process.argv[3]||'8')
+await tap('closeSettings')
+await done('pt-front')
+await p.mouse.move(415,320);await p.mouse.down();await p.mouse.move(446,326,{steps:3})
+console.log('drag',await p.textContent('#traceStatus'));await p.mouse.up()
+await tap('reset');await tap('settings');await tap('light');await p.click('[data-light="3"]')
+await tap('colorScene');await tap('camera');await p.selectOption('#stage','studio');await tap('closeSettings')
+await done('pt-studio')
+await tap('settings');await tap('camera');await p.selectOption('#bounces','2');await tap('closeSettings')
+await done('pt-single')
+await tap('power');await p.waitForTimeout(150);await done('pt-black')
+}finally{await b.close()}
+})()
