@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 904 1017" width="904" height="1017" fill="none">
+  <!--
+    Rectified-card coordinate space: 904 x 1017, origin top-left, +x right, +y down.
+    Bottom-right compose button and white arc are concentric at C = (836, 949).
+    Measured button radius 46.46 px -> vector stroke uses r = 46.5 px.
+    Arc: centerline radius 55.1 px, stroke 9.2 px, round caps, 13.1deg -> 77.2deg.
+  -->
+  <g id="compose-button">
+    <circle cx="836" cy="949" r="46.5" fill="#45494A"/>
+    <circle cx="836" cy="949" r="45.9" stroke="#FFFFFF" stroke-opacity=".07" stroke-width="1"/>
+    <g id="compose-icon" stroke="#F5F8F9" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">
+      <!-- open rounded-square outline; centreline bounds: x 818..854.5, y 932..968.5 -->
+      <rect x="818" y="932" width="36.5" height="36.5" rx="8.2"/>
+      <!-- diagonal pencil shaft and its round head -->
+      <path d="M 832.5 955 L 857 931.5"/>
+      <circle cx="858.3" cy="929.2" r="3.2" fill="#F5F8F9" stroke="none"/>
+    </g>
+  </g>
+  <g id="white-arc">
+    <path d="M 889.666 961.488 A 55.1 55.1 0 0 1 848.207 1002.731"
+          stroke="#F5F8F9" stroke-width="9.2" stroke-linecap="round"/>
+  </g>
+</svg>

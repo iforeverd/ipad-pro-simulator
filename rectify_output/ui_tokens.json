@@ -1,0 +1,191 @@
+{
+  "schema": "rectified-card-ui-spec/1.0",
+  "reference_asset": "rectified_preview.png",
+  "coordinate_space": {
+    "width": 904,
+    "height": 1017,
+    "unit": "px",
+    "origin": "top-left outer corner of the rectified card",
+    "x_positive": "right",
+    "y_positive": "down",
+    "angle_zero": "+x axis (right)",
+    "angle_positive": "clockwise on screen; theta = atan2(dy, dx) in degrees with y down",
+    "note": "All geometry below is in this 904 x 1017 design space. Scale every length uniformly for other widths."
+  },
+  "card": {
+    "width": 904,
+    "height": 1017,
+    "corner_radius": 66,
+    "corner_radius_percent_of_width": 7.3,
+    "outer_corner_center_bottom_right": [838, 951],
+    "background_base_hex": "#1B1F25",
+    "background_observed_rgb_range": [[22, 27, 30], [32, 36, 45]],
+    "outer_highlight": {
+      "centerline_inset": 2,
+      "soft_width": 3.5,
+      "peak_rgb": [61, 65, 69],
+      "css_approximation": "inset 0 0 0 1.5px rgba(190,200,210,.20), inset 0 0 5px rgba(190,200,210,.08)"
+    },
+    "inner_picture": {
+      "approx_box": [59.4, 118.0, 785.6, 764.5],
+      "approx_corner_radius": 10,
+      "asset": "rectified_portrait.png",
+      "asset_size": [786, 765],
+      "note": "Extra output; source photo corners are softly rendered and not perfectly uniform."
+    }
+  },
+  "bottom_right": {
+    "summary": "Compose button and white arc share the same center C=(836,949). The card's own outer corner arc has a different center (838,951).",
+    "common_center": [836, 949],
+    "button": {
+      "center": [836, 949],
+      "radius": 46.5,
+      "diameter": 93,
+      "bbox": [789.5, 902.5, 882.5, 995.5],
+      "margins": {"right": 21.5, "bottom": 21.5},
+      "measured": {
+        "center": [835.82, 949.20],
+        "radius": 46.46,
+        "bbox": [789.36, 902.74, 882.28, 995.66],
+        "edge_fit_rms": 0.33,
+        "right_margin": 21.72,
+        "bottom_margin": 21.34
+      },
+      "fill_hex": "#45494A",
+      "fill_rgb_median": [69, 73, 74],
+      "rim": {"width": 1, "rgba": [1, 1, 1, 0.07]},
+      "border": "none",
+      "shadow_suggestion": "0 2px 6px rgba(0,0,0,.28)"
+    },
+    "white_arc": {
+      "center": [836, 949],
+      "centerline_radius": 55.1,
+      "stroke_width": 9.2,
+      "inner_radius": 50.5,
+      "outer_radius": 59.7,
+      "start_angle_deg": 13.1,
+      "end_angle_deg": 77.2,
+      "sweep_deg": 64.1,
+      "direction": "increasing screen angle: clockwise from upper-right start point to lower-left end point",
+      "start_point": [889.666, 961.488],
+      "end_point": [848.207, 1002.731],
+      "arc_length": 61.64,
+      "chord_length": 58.48,
+      "cap": "round",
+      "fill": "none",
+      "stroke_hex": "#F5F8F9",
+      "gap_to_button_outer_edge": 4.0,
+      "bbox_including_caps": [843.61, 956.89, 894.27, 1007.33],
+      "svg_path": "M 889.666 961.488 A 55.1 55.1 0 0 1 848.207 1002.731",
+      "fitted_mask_check": {
+        "start_angle_deg": 13.10,
+        "end_angle_deg": 77.20,
+        "centerline_radius": 55.10,
+        "stroke_width": 9.16,
+        "mask_iou": 0.978
+      },
+      "measured_half_max": {
+        "inner_radius_mean": 50.81,
+        "outer_radius_mean": 59.75,
+        "stroke_width_mean": 8.94
+      }
+    },
+    "edit_icon": {
+      "container_box": [814, 925, 48, 48],
+      "container_center": [838, 949],
+      "measured_white_bbox_threshold_150": [815, 926, 861, 971],
+      "color_hex": "#F5F8F9",
+      "stroke_width": 5.2,
+      "linecap": "round",
+      "linejoin": "round",
+      "square_centerline_box": [818, 932, 36.5, 36.5],
+      "square_corner_radius": 8.2,
+      "pencil_shaft": [[832.5, 955], [857, 931.5]],
+      "pencil_head": {"center": [858.3, 929.2], "radius": 3.2},
+      "note": "Icon is a raster-derived approximation. For pixel-exact icon art use the existing rectified card raster; the SVG values reproduce its measured stroke centers."
+    }
+  },
+  "other_controls": [
+    {
+      "id": "traffic_pill",
+      "bbox": [46, 43, 86, 48],
+      "radius": 24,
+      "center": [89, 67],
+      "fill_rgb": [173, 180, 185],
+      "rim_hint": "1.5px soft light rim, rgba(240,247,250,.45)",
+      "dots": [
+        {"name": "red", "center": [67.2, 69.2], "radius": 9, "core_rgb": [189, 133, 121]},
+        {"name": "yellow", "center": [88.6, 68.8], "radius": 9, "core_rgb": [208, 194, 120]},
+        {"name": "green", "center": [110.1, 69.2], "radius": 9, "core_rgb": [142, 190, 125]}
+      ]
+    },
+    {
+      "id": "undo_button",
+      "center": [598.5, 67.5],
+      "radius": 46.5,
+      "bbox": [552, 21, 645, 114],
+      "measured_center": [598.45, 67.63],
+      "measured_radius": 46.43,
+      "fill_gradient": "linear-gradient(180deg, #3B4142 0%, #454B4C 52%, #4D5353 100%)",
+      "icon_bbox": [576, 47, 620, 89]
+    },
+    {
+      "id": "share_more_pill",
+      "bbox": [670.5, 20.5, 212.3, 93.9],
+      "radius": 46.95,
+      "center": [776.65, 67.45],
+      "fill_gradient": "linear-gradient(180deg, #3A4041 0%, #454B4B 52%, #5C6262 100%)",
+      "share_icon_bbox": [698, 40, 740, 92],
+      "more_dot_centers": [[817.3, 67.4], [834.0, 67.3], [850.5, 67.3]],
+      "more_dot_diameter": 11
+    },
+    {
+      "id": "tool_dock",
+      "bbox": [21.5, 902.75, 343.2, 93.5],
+      "radius": 46.75,
+      "center": [193.1, 949.5],
+      "fill_rgb": [68, 73, 76],
+      "fill_gradient_hint": "subtle glass gradient from #4B5053 at upper-left to #42474B at lower edge",
+      "icon_bboxes": {
+        "check_circle": [49, 926, 70, 948],
+        "ring": [49, 952, 70, 974],
+        "line_top": [74, 934, 101, 940],
+        "line_bottom": [74, 960, 101, 966],
+        "paperclip": [174, 924, 218, 975],
+        "pen_nib_circle": [290, 925, 338, 973]
+      }
+    }
+  ],
+  "uncertainty": {
+    "outer_radius_px": "approx. 65-66; canonical 66",
+    "bottom_right_geometry_px": "center about +/-0.3, button radius +/-0.4, arc radius +/-0.4, stroke width +/-0.3, angles +/-0.5deg",
+    "other_controls_px": "approx. +/-1-1.5 (soft edges in the source)",
+    "colors": "sampled from anti-aliased and slightly blurred raster; use as targets or sample the PNG directly"
+  },
+  "project_application": {
+    "project_glass_note_base_px": [604, 764],
+    "scale_from_reference": 0.668141592920354,
+    "formula": "reference length * 604 / 904; angles unchanged; right/bottom-anchored controls use scaled margins",
+    "source_of_truth": "note-geometry.js (mirrored in liquid/composite.glsl)",
+    "glass_sheet_radius": 44.097345132743364,
+    "compose_button_radius": 31.06858407079646,
+    "compose_center": [558.566371681416, 718.566371681416],
+    "compose_right_bottom_margin": 14.365044247787612,
+    "white_arc_center": [558.566371681416, 718.566371681416],
+    "white_arc_radius": 36.814601769911505,
+    "white_arc_stroke_width": 6.146902654867256,
+    "white_arc_start_deg": 13.1,
+    "white_arc_end_deg": 77.2,
+    "white_arc_gap_to_button": 2.6725663716814125,
+    "compose_icon_box": [543.8672566371681, 702.5309734513274, 32.07079646017699, 32.07079646017699],
+    "all_glass_controls": {
+      "traffic_pill": {"center": [59.4646017699, 44.7654867257], "span": 12.6946902655, "radius": 16.0353982301, "size": [57.4601769912, 32.0707964602]},
+      "back_button": {"center": [133, 44.75], "radius": 31.0685840708, "note": "project-only control, no counterpart in the reference image"},
+      "undo_button": {"center": [399.8827433628, 45.0995575221], "radius": 31.0685840708, "diameter": 62.1371681416},
+      "share_more_pill": {"center": [518.9121681416, 45.0661504425], "span": 39.5539823009, "radius": 31.3692477876, "size": [141.8464601770, 62.7384955752]},
+      "tool_dock": {"center": [129.0181415929, 718.9004424779], "span": 83.4174778761, "radius": 31.2356194690, "size": [229.3061946903, 62.4712389381]},
+      "compose_button": {"center": [558.5663716814, 718.5663716814], "radius": 31.0685840708, "diameter": 62.1371681416}
+    },
+    "quick_note_style": "unchanged (52 pt corners, separate compact layout)"
+  }
+}

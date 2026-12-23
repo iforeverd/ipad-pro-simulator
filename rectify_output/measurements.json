@@ -1,0 +1,100 @@
+{
+  "reference": "最外层深色圆角卡片（外轮廓）",
+  "source": {
+    "file": "source.png",
+    "width": 1082,
+    "height": 1250
+  },
+  "outer_ridge_quad_source_px": [
+    [
+      185.806,
+      48.881
+    ],
+    [
+      1037.748,
+      176.61
+    ],
+    [
+      921.199,
+      1167.282
+    ],
+    [
+      20.108,
+      1016.255
+    ]
+  ],
+  "homography_source_to_rectified": [
+    [
+      1.05042952,
+      0.18004924,
+      -201.96791888
+    ],
+    [
+      -0.1629672,
+      1.08721502,
+      -20.85406335
+    ],
+    [
+      8.31e-06,
+      6.358e-05,
+      1.0
+    ]
+  ],
+  "rectified_output_px": {
+    "width": 904,
+    "height": 1017
+  },
+  "corner_radius_px": {
+    "outer_edge": 66.0,
+    "stroke_centerline_mean": 63.93,
+    "stroke_centerline_x_semiaxis_mean": 63.98,
+    "stroke_centerline_y_semiaxis_mean": 63.89,
+    "per_corner_ridge_semiaxes_xy_px": {
+      "top_left": [
+        64.22,
+        67.45
+      ],
+      "top_right": [
+        63.26,
+        62.77
+      ],
+      "bottom_right": [
+        64.38,
+        64.68
+      ],
+      "bottom_left": [
+        64.05,
+        60.66
+      ]
+    },
+    "percent_of_width": 7.3,
+    "percent_of_height": 6.5,
+    "note": "外轮廓半径由描边中心线拟合值加约 2 px 柔边外扩得到；建议报 R≈66 px。源图四角略有偏差，四角外轮廓约在 63–69.5 px 范围。"
+  },
+  "inner_portrait": {
+    "virtual_quad_in_rectified_card_px": [
+      [
+        59.67,
+        118.29
+      ],
+      [
+        845.02,
+        117.78
+      ],
+      [
+        844.2,
+        881.09
+      ],
+      [
+        58.38,
+        882.94
+      ]
+    ],
+    "output_px": {
+      "width": 786,
+      "height": 765
+    },
+    "mask_radius_px": 10.0,
+    "note": "附加输出。内人像为近似方形，圆角较小且四角不规则，故其蒙版半径取统一的 10 px。"
+  }
+}
