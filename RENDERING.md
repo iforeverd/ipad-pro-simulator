@@ -21,7 +21,7 @@ npm run render -- ./shot.json --out ./videos
 npm run render -- ./shot.json --out ./videos --name shot-v2.webm --browser /usr/bin/chromium
 ```
 
-无可用 GPU 时，可在可信输入上加 `--software` 使用 SwiftShader。软件渲染适合短片测试。路径追踪需要浏览器的浮点 WebGL 渲染能力，编码规格取决于浏览器支持。网页使用 WebM 和无音轨输出，命令行也采用相同配置。
+无可用 GPU 时，可在可信输入上加 `--software` 使用 SwiftShader。软件渲染适合短片测试。路径追踪需要浏览器的浮点 WebGL 渲染能力，编码规格取决于浏览器支持。网页默认使用 WebM 输出（无音轨），视频面板也可选择 MP4（H.264）；命令行通过 `--format` 或 `--name` 后缀选择相同配置。
 
 Linux 服务器应安装可覆盖便签内容的字体，尤其是 CJK 字体和 Emoji 字体。字体回退、时区、GPU 和视频编码器的差异都可能影响与另一台机器的逐像素一致性。
 

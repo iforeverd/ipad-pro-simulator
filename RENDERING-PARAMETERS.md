@@ -138,6 +138,9 @@ node shot-params.cjs shot.json --x 0.15 --y -0.1 --out shot-closeup.json
 | `videoSamples` | `2` / `4` / `8` / `16` / `32` | 路径追踪每帧采样数，仅 `videoRenderer=trace` 生效 |
 | `videoCodec` | `auto` / `vp8` / `vp9` | 视频编码；`auto` 在 1080p 及以下优先 VP8，4K 优先 VP9 |
 
+封装格式不在 `parameters` 中：网页端在视频面板「封装格式」选择 WebM 或 MP4（H.264）；
+命令行通过 `--format webm|mp4` 选择，或由 `--name` 的文件后缀推断。
+
 ## output 同步规则
 
 改 `parameters.video` 后，`output` 必须按下式重算（`shot-params.cjs` 已自动处理）：
@@ -215,9 +218,17 @@ npm run render -- ./shot.json --out ./videos
 # 指定输出文件名
 npm run render -- ./shot.json --out ./videos --name 4k-trace.webm
 
+# 导出 MP4（浏览器内原生 H.264 编码与 MP4 封装，无外部依赖）
+npm run render -- ./shot.json --out ./videos --format mp4
+npm run render -- ./shot.json --out ./videos --name shot.mp4
+
 # 无 GPU / 无 X server 的 Linux 环境
 xvfb-run -a npm run render -- ./shot.json --out ./videos
 ```
+
+> MP4 采用 H.264 编码（`avc1.640033` 等档位按浏览器支持自动选择），要求浏览器支持
+> WebCodecs H.264 编码；无音轨、黑底，与 WebM 输出内容一致。MP4 的码率按
+> `width × height × fps × 0.24` 计算。
 
 常用配置示例：
 
@@ -252,6 +263,7 @@ xvfb-run -a node render-parallel.cjs ./shot.json --out ./videos --name std-par.w
 - `--jobs`：并行分段数，默认 3（实测 3 路最佳，4 路收益递减）
 - `--keep`：保留分段 WebM 和临时目录，便于排查
 - `--software` / `--browser`：透传给 `render-cli.cjs`
+- `--format mp4`：MP4 暂不支持分段合并，会自动改为单进程渲染（忽略 `--jobs`）
 - 快照按 `output.frames` 均分，每段自动处理帧时间偏移与手持/日期/壁纸动画状态预热，
   与单进程整段渲染画面一致（实测各时刻 MAE < 1.3/255）
 

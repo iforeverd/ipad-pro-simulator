@@ -190,8 +190,9 @@ canvas.aim{cursor:crosshair}
 <label>导出渲染器<select id="videoRenderer"><option value="live">实时画质 · 逐帧渲染</option><option value="trace">路径追踪 · 逐帧采样</option></select></label>
 <label id="videoSamplesRow" hidden>每帧采样数<select id="videoSamples"><option>2</option><option>4</option><option>8</option><option selected>16</option><option>32</option></select></label>
 <label>视频编码<select id="videoCodec"><option value="auto" selected>自动 · 速度优先</option><option value="vp8">VP8 · 导出更快</option><option value="vp9">VP9 · 压缩率更高</option></select></label>
+<label>封装格式<select id="videoContainer"><option value="webm" selected>WebM · VP8/VP9</option><option value="mp4">MP4 · H.264</option></select></label>
 <p id="videoRenderSummary"></p>
-<p>导出黑底 WebM 视频，仅包含场景画面，无音轨。自动模式在 1080p 及以下优先使用更快的 VP8，4K 优先使用 VP9。</p>
+<p>导出黑底 WebM 或 MP4（H.264）视频，仅包含场景画面，无音轨。WebM 自动模式在 1080p 及以下优先使用更快的 VP8，4K 优先使用 VP9。</p>
 <div class="cameraActions"><button id="exportVideo">渲染视频</button><a id="saveVideo" hidden>保存视频</a></div>
 <p id="videoStatus" role="status"></p>
 </section>

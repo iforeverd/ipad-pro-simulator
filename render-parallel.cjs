@@ -11,7 +11,8 @@ const usage = `用法
 
 选项
   --out <目录>        输出目录，默认 ./videos
-  --name <文件名.webm> 输出文件名，默认使用快照文件名
+  --name <文件名>      输出文件名（.webm 或 .mp4），默认使用快照文件名
+  --format <webm|mp4> 输出封装格式，默认 webm（MP4 仅单进程渲染）
   --jobs <数量>       并行渲染的分段数，默认 3
   --software          使用 SwiftShader 软件 WebGL（传给 render-cli）
   --browser <可执行文件> 使用指定的 Chrome 或 Chromium（传给 render-cli）
@@ -33,7 +34,7 @@ function parse(argv) {
       options[key] = true
       continue
     }
-    if (!['out', 'name', 'jobs', 'browser'].includes(key)) throw Error('未知选项：' + arg)
+    if (!['out', 'name', 'jobs', 'browser', 'format'].includes(key)) throw Error('未知选项：' + arg)
     const value = argv[++i]
     if (value === undefined) throw Error('缺少选项值：' + arg)
     options[key] = value
@@ -41,10 +42,13 @@ function parse(argv) {
   return {options, positionals}
 }
 
-function outputName(input, name) {
-  const target = name ?? (path.parse(input).name + '.webm')
-  if (!/^[^/\\]+\.webm$/i.test(target) || target.toLowerCase() === '.webm') {
-    throw Error('--name 必须是以 .webm 结尾的文件名，目录通过 --out 指定。')
+function outputName(input, name, format) {
+  const target = name ?? (path.parse(input).name + '.' + format)
+  if (!/^[^/\\]+\.(webm|mp4)$/i.test(target) || target.toLowerCase() === '.webm' || target.toLowerCase() === '.mp4') {
+    throw Error('--name 必须是以 .webm 或 .mp4 结尾的文件名，目录通过 --out 指定。')
+  }
+  if (!target.toLowerCase().endsWith('.' + format)) {
+    throw Error('--name 的文件后缀与 --format ' + format + ' 不一致。')
   }
   return target
 }
@@ -68,7 +72,8 @@ function splitFrames(frames, jobs) {
 function launch(segment, context) {
   const parts = [
     path.join(__dirname, 'render-cli.cjs'), context.input,
-    '--out', context.temp, '--name', `part-${segment.index}.webm`,
+    '--out', context.temp, '--name', `part-${segment.index}.${context.format}`,
+    '--format', context.format,
     '--range', `${segment.start}-${segment.end}`,
   ]
   if (context.options.software) parts.push('--software')
@@ -112,16 +117,22 @@ async function main() {
   if (!Number.isInteger(frames) || frames < 1 || !Number.isFinite(fps) || fps <= 0) {
     throw Error('快照缺少有效的 output.frames 或 output.fps。')
   }
+  const format = options.format ?? (options.name && /\.mp4$/i.test(options.name) ? 'mp4' : 'webm')
+  if (format !== 'webm' && format !== 'mp4') throw Error('--format 仅支持 webm 或 mp4。')
   const outDir = path.resolve(options.out ?? './videos')
-  const output = path.join(outDir, outputName(input, options.name))
+  const output = path.join(outDir, outputName(input, options.name, format))
   const exists = await lstat(output).catch(error => { if (error.code !== 'ENOENT') throw error })
   if (exists) throw outputExists(output)
   const requested = Number(options.jobs ?? 3)
   if (!Number.isFinite(requested) || requested < 1) throw Error('--jobs 需要正整数。')
-  const jobs = Math.min(frames, Math.max(1, Math.floor(requested)))
+  let jobs = Math.min(frames, Math.max(1, Math.floor(requested)))
+  if (format === 'mp4' && jobs > 1) {
+    console.error('MP4 暂不支持分段合并，自动改为单进程渲染。')
+    jobs = 1
+  }
   const segments = splitFrames(frames, jobs)
   const temp = await mkdtemp(path.join(os.tmpdir(), 'ipad-render-parts-'))
-  const context = {input, temp, options, children: []}
+  const context = {input, temp, options, format, children: []}
   const startedAt = Date.now()
   console.error(`并行渲染 ${frames} 帧，拆分为 ${jobs} 段：` +
     segments.map(segment => `${segment.start}-${segment.end}`).join(' / '))
@@ -133,15 +144,20 @@ async function main() {
   try {
     await Promise.all(segments.map(segment => launch(segment, context)))
     clearInterval(timer)
-    console.error(`全部 ${jobs} 段完成，用时 ${((Date.now() - startedAt) / 1000).toFixed(1)} 秒，正在拼接…`)
-    const parts = []
-    for (const segment of segments) {
-      parts.push({
-        buffer: await readFile(path.join(temp, `part-${segment.index}.webm`)),
-        startFrame: segment.start,
-      })
+    console.error(`全部 ${jobs} 段完成，用时 ${((Date.now() - startedAt) / 1000).toFixed(1)} 秒，${jobs > 1 ? '正在拼接…' : '正在写入输出…'}`)
+    let merged
+    if (format === 'mp4') {
+      merged = await readFile(path.join(temp, 'part-0.mp4'))
+    } else {
+      const parts = []
+      for (const segment of segments) {
+        parts.push({
+          buffer: await readFile(path.join(temp, `part-${segment.index}.webm`)),
+          startFrame: segment.start,
+        })
+      }
+      merged = mergeWebmParts(parts, {fps, frames})
     }
-    const merged = mergeWebmParts(parts, {fps, frames})
     await mkdir(outDir, {recursive: true})
     try {
       await writeFile(output, merged, {flag: 'wx'})
@@ -149,7 +165,7 @@ async function main() {
       if (error.code === 'EEXIST') throw outputExists(output)
       throw error
     }
-    console.error(`${snapshot.output.width} × ${snapshot.output.height} · ${fps} fps · ${frames} 帧 · ${jobs} 路并行`)
+    console.error(`${snapshot.output.width} × ${snapshot.output.height} · ${fps} fps · ${frames} 帧 · ${format} · ${jobs > 1 ? jobs + ' 路并行' : '单进程'}`)
     console.log(output)
   } catch (error) {
     clearInterval(timer)

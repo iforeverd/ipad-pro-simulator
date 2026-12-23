@@ -1,3 +1,5 @@
+import {Muxer, ArrayBufferTarget} from 'mp4-muxer'
+
 const label = new TextEncoder()
 const V = {
   ebml:0x1a45dfa3, segment:0x18538067, info:0x1549a966, tracks:0x1654ae6b,
@@ -57,38 +59,58 @@ function makeWebM(chunks,width,height,fps,codec) {
   return new Blob([...header,...element(V.segment,info,tracks,clusters)],{type:'video/webm'})
 }
 
-export async function createVideoExport({width,height,fps,codec='auto'}) {
+export async function createVideoExport({width,height,fps,codec='auto',format='webm'}) {
   if(!globalThis.VideoEncoder||!globalThis.VideoFrame){
     throw Error('此浏览器不支持逐帧视频编码，请用新版 Chrome 或 Edge。')
   }
+  if(format!=='webm'&&format!=='mp4')throw Error('不支持的封装格式：'+format)
   const settings={width,height,framerate:fps,bitrate:Math.round(width*height*fps*.24),alpha:'discard'}
-  let config=null
-  const vp9=width*height*fps>=1920*1080*60?'vp09.00.62.08':'vp09.00.41.08'
-  // VP8 is substantially faster than software VP9 up to 1080p, while VP9
-  // scales better for 4K. 'auto' picks by output size; an explicit choice
-  // still falls back to the other codec if the browser rejects it.
-  const order=codec==='vp9'?[vp9,'vp8']:codec==='vp8'?['vp8',vp9]:
-   Math.max(width,height)<=1920?['vp8',vp9]:[vp9,'vp8']
-  for(const candidate of order){
-    const tested=await VideoEncoder.isConfigSupported({...settings,codec:candidate})
-    if(tested.supported){config=tested.config;break}
+  let config=null,muxer=null,target=null,avcMeta=null
+  if(format==='mp4'){
+    const candidates=['avc1.640033','avc1.640034','avc1.4d0033','avc1.4d0034','avc1.640028','avc1.4d0028']
+    for(const candidate of candidates){
+      const tested=await VideoEncoder.isConfigSupported({...settings,codec:candidate,avc:{format:'avc'}})
+      if(tested.supported){config=tested.config;break}
+    }
+    if(!config)throw Error('此浏览器不支持 H.264/MP4 编码。')
+    target=new ArrayBufferTarget()
+    muxer=new Muxer({target,video:{codec:'avc',width,height,frameRate:fps},fastStart:'in-memory'})
+  }else{
+    const vp9=width*height*fps>=1920*1080*60?'vp09.00.62.08':'vp09.00.41.08'
+    // VP8 is substantially faster than software VP9 up to 1080p, while VP9
+    // scales better for 4K. 'auto' picks by output size; an explicit choice
+    // still falls back to the other codec if the browser rejects it.
+    const order=codec==='vp9'?[vp9,'vp8']:codec==='vp8'?['vp8',vp9]:
+     Math.max(width,height)<=1920?['vp8',vp9]:[vp9,'vp8']
+    for(const candidate of order){
+      const tested=await VideoEncoder.isConfigSupported({...settings,codec:candidate})
+      if(tested.supported){config=tested.config;break}
+    }
+    if(!config)throw Error('此设备无法编码所选大小和帧率。')
   }
-  if(!config)throw Error('此设备无法编码所选大小和帧率。')
 
   const chunks=[]
   let encoderError
   const capacityWaiters=new Set()
+  function fail(error){
+    if(encoderError)return
+    encoderError=error
+    for(const waiter of capacityWaiters)waiter.reject(error)
+    capacityWaiters.clear()
+  }
   const encoder=new VideoEncoder({
-    output(chunk){
+    output(chunk,metadata){
+      if(muxer){
+        if(metadata?.decoderConfig)avcMeta=metadata
+        try{muxer.addVideoChunk(chunk,metadata??avcMeta??undefined)}
+        catch(error){fail(error)}
+        return
+      }
       const bytes=new Uint8Array(chunk.byteLength)
       chunk.copyTo(bytes)
       chunks.push({bytes,timestamp:chunk.timestamp,key:chunk.type==='key'})
     },
-    error(error){
-      encoderError=error
-      for(const waiter of capacityWaiters)waiter.reject(error)
-      capacityWaiters.clear()
-    },
+    error(error){fail(error)},
   })
   try{encoder.configure(config)}catch(error){encoder.close();throw error}
   // Do not flush in the middle of an export: flush waits for every queued
@@ -127,6 +149,10 @@ export async function createVideoExport({width,height,fps,codec='auto'}) {
       await encoder.flush()
       if(encoderError)throw encoderError
       close()
+      if(muxer){
+        muxer.finalize()
+        return new Blob([target.buffer],{type:'video/mp4'})
+      }
       return makeWebM(chunks,width,height,fps,config.codec)
     },
     close,

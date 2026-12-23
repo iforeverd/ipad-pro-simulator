@@ -578,7 +578,7 @@ $('defaults').onclick=()=>{
  $('videoRatio').value='3:4';$('videoSize').value='720';$('videoDuration').value='2.6';$('videoFPS').value='24'
  videoX=videoY=0
  updateVideoSpec()
- $('videoRenderer').value='live';$('videoRenderer').onchange();$('videoSamples').value='16';$('videoCodec').value='auto'
+ $('videoRenderer').value='live';$('videoRenderer').onchange();$('videoSamples').value='16';$('videoCodec').value='auto';$('videoContainer').value='webm'
  $('videoStatus').textContent=''
  $('autoExposure').checked=true;$('autoWhite').checked=true;$('autoScreen').checked=false
  $('screenOutput').value='125';$('lensGlow').value='45';$('shutter').value='60';photoSettings()
@@ -976,6 +976,7 @@ function updateVideoSpec(){
  $('videoSpec').textContent=width+' × '+height+' · '+$('videoFPS').value+' fps'
 }
 for(const id of ['videoRatio','videoSize','videoFPS'])$(id).onchange=updateVideoSpec
+$('videoContainer').onchange=()=>{$('videoCodec').disabled=$('videoContainer').value==='mp4'}
 updateVideoSpec()
 
 function makeSnapshot(){
@@ -1090,13 +1091,14 @@ let cancelVideo=false
 let videoURL
 $('cancelVideo').onclick=()=>{cancelVideo=true}
 $('videoProgress').addEventListener('cancel',event=>{event.preventDefault();cancelVideo=true})
-async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock=Date.now(),range=null}={}){
+async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock=Date.now(),range=null,container=null}={}){
  if(exporting)throw Error('视频导出正在运行。')
  const duration=$('videoDuration')
  if(!duration.checkValidity())throw Error('视频时长无效。')
  const [width,height]=videoDimensions()
  const fps=+$('videoFPS').value,full=Math.round(fps*+duration.value)
  const start=range?.start??0,end=range?.end??full,total=end-start
+ const format=container??$('videoContainer').value
  const trace=$('videoRenderer').value==='trace',samples=+$('videoSamples').value
  const displayStatus=$('videoProgressText')
  const progressBar=$('videoProgressBar')
@@ -1112,7 +1114,7 @@ async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock
  let encoder
  try{
   if(trace&&!renderer.extensions.has('EXT_color_buffer_float'))throw Error('此设备不支持浮点路径追踪。')
-  encoder=await createVideoExport({width,height,fps,codec:$('videoCodec').value})
+  encoder=await createVideoExport({width,height,fps,codec:$('videoCodec').value,format})
   renderer.setPixelRatio(1);renderer.setSize(width,height,false)
   cam.setViewOffset(framing.fullWidth,framing.fullHeight,framing.left,framing.top,framing.width,framing.height)
   sensor.uniforms.sensorCrop.value.set(
@@ -1154,11 +1156,11 @@ async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock
     videoURL=URL.createObjectURL(video)
     const download=$('saveVideo')
     download.href=videoURL
-    download.download='ipad-handheld-'+Date.now()+'.webm'
+    download.download='ipad-handheld-'+Date.now()+(format==='mp4'?'.mp4':'.webm')
     download.hidden=false
    }
   }
-  const codecName=encoder.codec.startsWith('vp8')?'VP8':encoder.codec.startsWith('vp09')?'VP9':'当前编码器'
+  const codecName=encoder.codec.startsWith('vp8')?'VP8':encoder.codec.startsWith('vp09')?'VP9':encoder.codec.startsWith('avc1')?'H.264':'当前编码器'
   $('videoStatus').textContent=cancelVideo?'已取消导出。':'渲染完成（'+codecName+' 编码），可以保存视频。'
  }catch(error){
   $('videoStatus').textContent='导出失败。'+error.message
@@ -1203,6 +1205,8 @@ if(cliRender){
    throw Error('快照中的分段帧范围无效。')
   }
   const start=range?range[0]:0,end=range?range[1]:output.frames
+  const container=output.container??'webm'
+  if(container!=='webm'&&container!=='mp4')throw Error('快照中的输出封装格式无效。')
   const seconds=state.animation?.wallpaperSeconds
   if(+$('wallChoice').value===galaxyBackground){
    galaxyWallpaper.seek(Number.isFinite(seconds)&&seconds>=0?seconds:3.6,performance.now(),+$('frost').value)
@@ -1224,7 +1228,7 @@ if(cliRender){
   return renderVideo({framing,
    handheldSeconds:Number.isFinite(handheldSeconds)&&handheldSeconds>=0?handheldSeconds:0,
    wallClock:Number.isFinite(wallClock)?wallClock:Date.now(),
-   range:{start,end},
+   range:{start,end},container,
   })
  }
 }
