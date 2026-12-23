@@ -1,9 +1,16 @@
 // Adapted from iyinchao/liquid-glass-studio, MIT, Charles Yin.
 // 7635cc9ea0eb6507d68e6e7e2129d124a91d40f8
-// src/shaders/lib/sdf.glsl and src/shaders/fragment-main.glsl
+// src/shaders/lib/sdf.glsl, lib/math.glsl, lib/color.glsl and fragment-main.glsl
 // Cubic endpoint on the unit circle, with a matching tangent.
 const vec4 u_cornerHorizontal=vec4(.17222222,.18461538,.07692308,.31666667);
 const vec4 u_cornerVertical=u_cornerHorizontal;
+
+// asin with domain-clamped input (lib/math.glsl). Plain asin(x) is undefined
+// for |x| > 1 and would corrupt the refraction edge just outside the shape.
+float safeAsin(float x) {
+  return asin(clamp(x, -1.0, 1.0));
+}
+
 float sdCircle(vec2 p, float r) {
   return length(p) - r;
 }
@@ -153,3 +160,80 @@ vec4 getTextureDispersion(
   return pixel;
 }
 
+
+// Color space conversions: HSV / sRGB / linear RGB / XYZ / Lab / LCH
+// (lib/color.glsl, MIT, Charles Yin; LCH stack from
+// https://github.com/Rachmanin0xFF/GLSL-Color-Functions, MIT).
+vec3 hsv2rgb(vec3 c) {
+  vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+  vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+  return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+}
+
+const vec3 D65_WHITE = vec3(0.95045592705, 1.0, 1.08905775076);
+const mat3 RGB_TO_XYZ_M = mat3(
+  0.4124, 0.3576, 0.1805,
+  0.2126, 0.7152, 0.0722,
+  0.0193, 0.1192, 0.9505
+);
+const mat3 XYZ_TO_RGB_M = mat3(
+   3.2406255, -1.537208 , -0.4986286,
+  -0.9689307,  1.8757561,  0.0415175,
+   0.0557101, -0.2040211,  1.0569959
+);
+
+float UNCOMPAND_SRGB(float a) {
+  return a > 0.04045 ? pow((a + 0.055) / 1.055, 2.4) : a / 12.92;
+}
+float COMPAND_RGB(float a) {
+  return a <= 0.0031308 ? 12.92 * a : 1.055 * pow(a, 0.41666666666) - 0.055;
+}
+vec3 SRGB_TO_RGB(vec3 srgb) {
+  return vec3(UNCOMPAND_SRGB(srgb.x), UNCOMPAND_SRGB(srgb.y), UNCOMPAND_SRGB(srgb.z));
+}
+vec3 RGB_TO_SRGB(vec3 rgb) {
+  return vec3(COMPAND_RGB(rgb.x), COMPAND_RGB(rgb.y), COMPAND_RGB(rgb.z));
+}
+vec3 SRGB_TO_XYZ(vec3 srgb) {
+  return SRGB_TO_RGB(srgb) * RGB_TO_XYZ_M;
+}
+float XYZ_TO_LAB_F(float x) {
+  return x > 0.00885645167 ? pow(x, 0.333333333) : 7.78703703704 * x + 0.13793103448;
+}
+vec3 XYZ_TO_LAB(vec3 xyz) {
+  vec3 scaled = xyz / D65_WHITE;
+  scaled = vec3(XYZ_TO_LAB_F(scaled.x), XYZ_TO_LAB_F(scaled.y), XYZ_TO_LAB_F(scaled.z));
+  return vec3(
+    116.0 * scaled.y - 16.0,
+    500.0 * (scaled.x - scaled.y),
+    200.0 * (scaled.y - scaled.z)
+  );
+}
+vec3 LAB_TO_LCH(vec3 Lab) {
+  return vec3(Lab.x, sqrt(dot(Lab.yz, Lab.yz)), atan(Lab.z, Lab.y) * 57.2957795131);
+}
+vec3 SRGB_TO_LCH(vec3 srgb) {
+  return LAB_TO_LCH(XYZ_TO_LAB(SRGB_TO_XYZ(srgb)));
+}
+vec3 XYZ_TO_RGB(vec3 xyz) {
+  return xyz * XYZ_TO_RGB_M;
+}
+vec3 XYZ_TO_SRGB(vec3 xyz) {
+  return RGB_TO_SRGB(XYZ_TO_RGB(xyz));
+}
+float LAB_TO_XYZ_F(float x) {
+  return x > 0.206897 ? x * x * x : 0.12841854934 * (x - 0.137931034);
+}
+vec3 LAB_TO_XYZ(vec3 Lab) {
+  float w = (Lab.x + 16.0) / 116.0;
+  return D65_WHITE * vec3(LAB_TO_XYZ_F(w + Lab.y / 500.0), LAB_TO_XYZ_F(w), LAB_TO_XYZ_F(w - Lab.z / 200.0));
+}
+vec3 LAB_TO_SRGB(vec3 lab) {
+  return XYZ_TO_SRGB(LAB_TO_XYZ(lab));
+}
+vec3 LCH_TO_LAB(vec3 LCh) {
+  return vec3(LCh.x, LCh.y * cos(LCh.z * 0.01745329251), LCh.y * sin(LCh.z * 0.01745329251));
+}
+vec3 LCH_TO_SRGB(vec3 lch) {
+  return LAB_TO_SRGB(LCH_TO_LAB(lch));
+}

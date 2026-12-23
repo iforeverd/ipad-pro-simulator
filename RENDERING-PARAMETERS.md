@@ -105,14 +105,49 @@ node shot-params.cjs shot.json --x 0.15 --y -0.1 --out shot-closeup.json
 | 参数 | 取值 / 范围 | 说明 |
 | --- | --- | --- |
 | `showNoteWindow` | 布尔 | 是否显示便签窗口 |
-| `contentMode` | `text` / `photo` | 文字便签 / 纯图展示 |
-| `fit` | `contain` / `cover` | 图片适配方式 |
-| `styleSelect` | `glass` / `quick` | 液态玻璃 / 快速备忘录 |
+| `styleSelect` | `glass` / `quick` | 液态玻璃便签 / 快速备忘录 |
 | `paperW` | 300–1588 | 窗口宽度 |
 | `paperH` | 240–1139 | 窗口高度 |
-| `transmit` | 0–100 | 透光率 |
-| `frost` | 0–42 | 磨砂强度 |
-| `glassStrength` | 0–160 | 折射强度 |
+
+便签面板保持原有深色玻璃外观，**只有工具栏/浮动按钮**使用 Liquid Glass Studio 材质
+（参数名、范围、步进、默认值与上游 `src/Controls.tsx` 一致）。按钮折射与模糊采样的是
+**便签纸面 + 便签正文/图片**（`notes.js` 画布的内容区），不采样便签外的场景背景；工具栏
+图标、标题、状态栏、圆点等前景元素仍以原样绘制在玻璃之上。旧快照缺失的下列字段
+按默认值回填。
+
+| 参数 | 取值 / 范围 | 说明 |
+| --- | --- | --- |
+| `refThickness` | 1–80 | 玻璃折射厚度（边缘折射带宽度） |
+| `refDistance` | 0–0.2 | 背景距离（折射位移系数） |
+| `refFactor` | 1–4 | 折射率 |
+| `refDispersion` | 0–50 | 色散增益（RGB 分离） |
+| `tintColor` | `#rrggbb` | 染色颜色 |
+| `tintAlpha` | 0–100（%） | 染色不透明度（0 为纯透明玻璃） |
+| `frost` | 0–200 | 模糊半径（按钮玻璃后方备忘内容的离焦模糊） |
+| `blurEdge` | 布尔 | 模糊边缘：全模糊 / 随边缘高度混合 |
+| `glareAngle` | -180–180（°） | 光照角度 |
+| `glareFactor` | 0–120 | 高光强度 |
+| `glareRange` | 0–100 | 高光范围 |
+| `glareHardness` | 0–100 | 高光硬度 |
+| `glareConvergence` | 0–100 | 高光聚拢度 |
+| `glareOppositeFactor` | 0–100 | 高光对侧强度 |
+| `refFresnelFactor` | 0–100 | 菲涅尔强度 |
+| `refFresnelRange` | 0–100 | 菲涅尔范围 |
+| `refFresnelHardness` | 0–100 | 菲涅尔硬度 |
+| `darkEdgeFactor` | 0–100（%） | 暗边强度 |
+| `darkEdgeWidth` | 0–10（px） | 暗边宽度 |
+| `darkEdgeRange` | 0–100（%） | 暗边截止范围 |
+| `darkEdgeFade` | 0–100（%） | 暗边渐隐比例 |
+| `darkEdgeSoftness` | 0–5（px） | 暗边边宽柔化 |
+| `darkEdgeLighting` | 0–100（%） | 暗边受光权重 |
+| `shadowFactor` | 0–100 | 阴影强度 |
+| `shadowExpand` | 2–100 | 阴影扩散 |
+| `shadowPosX` | -20–20 | 阴影偏移 X |
+| `shadowPosY` | -20–20 | 阴影偏移 Y |
+
+上游的形状/动态参数（`shapeWidth`、`shapeHeight`、`shapeRadius`、`shapeSmoothing`、
+`mergeRate`、`springSizeFactor`、`showShape1`）未暴露：它们描述上游演示画布上的
+圆角矩形/鼠标跟随形变，便签面板不是液态玻璃，也不做鼠标跟随。
 
 ### render：预览与路径追踪
 

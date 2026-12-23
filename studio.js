@@ -8,7 +8,9 @@ import {handheldMotion} from './handheld.js'
 import {createVideoExport} from './video-export.js'
 import {makeCameraProcessing} from './camera-processing.js'
 import {videoCrop,videoPan} from './video-framing.js'
+import {readLocal,writeLocal,serializeBlocks,loadBlocks} from './note-storage.js'
 import {readParameters,validateParameters,encodeImage,decodeImage} from './parameter-snapshot.js'
+import {GLASS_PARAMS,glassControlsHTML} from './liquid-params.js'
 let notes=true
 import {environment,residue} from './environment.js'
 import {makeCameraPass} from './optics.js'
@@ -16,6 +18,7 @@ import finish from './finish.glsl'
 import {panelWidth,panelHeight,panelScale,layoutWidth as W,layoutHeight as H,activeWidthMm,activeHeightMm} from './display.js'
 import * as T from 'three'
 const $=id=>document.getElementById(id)
+$('glassControls').innerHTML=glassControlsHTML()
 for(let [id,d] of Object.entries({
  settings:'M4 6h3m4 0h9M4 12h10m4 0h2M4 18h5m4 0h7M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M13 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',camera:'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',light:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',rotate:'M6 8H2V4 M2 8a10 7 0 1 1 0 8 M12 2v20',
  move:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',
@@ -141,8 +144,46 @@ function blurWall(soft,image){
  soft.drawImage(image,0,0,W,H)
 }
 const backdrops=[]
-const liquid={windowSize:{value:new T.Vector2()},uiScale:{value:1},transmission:{value:0},photoMode:{value:false},quick:{value:false},origin:{value:new T.Vector2()},keyDir:{value:new T.Vector2()},strength:{value:1},
- showNote:{value:true},canUndo:{value:false},backdrop:{value:null},frosted:{value:null}}
+const glassInput=id=>document.getElementById(id)
+const glassRaw=p=>{const el=glassInput(p.id);return el.type==='checkbox'?el.checked:el.type==='color'?el.value:+el.value}
+const glassUniformValue=p=>{
+ const v=glassRaw(p)
+ if(p.id==='glareAngle')return v*Math.PI/180
+ return p.scale?v*p.scale:v
+}
+// Liquid Glass Studio uniforms for the button glass (names, defaults and
+// scalings follow upstream src/App.tsx).
+const glassUniforms={}
+for(const p of GLASS_PARAMS){
+ if(!p.uniform)continue
+ glassUniforms[p.uniform]={value:p.uniform==='u_blurEdge'?(p.value?1:0):glassUniformValue(p)}
+}
+const liquid={windowSize:{value:new T.Vector2()},uiScale:{value:1},quick:{value:false},origin:{value:new T.Vector2()},
+ keyDir:{value:new T.Vector2()},transmission:{value:.06},strength:{value:.68},
+ showNote:{value:true},canUndo:{value:false},backdrop:{value:null},frosted:{value:null},u_noteContent:{value:note.contentTexture},
+ u_tint:{value:new T.Vector4(1,1,1,0)},u_shadowPosition:{value:new T.Vector2(0,10)},...glassUniforms}
+function syncGlassColor(){
+ const hex=glassInput('tintColor').value
+ liquid.u_tint.value.set(parseInt(hex.slice(1,3),16)/255,parseInt(hex.slice(3,5),16)/255,parseInt(hex.slice(5,7),16)/255,+glassInput('tintAlpha').value/100)
+}
+function syncGlassShadow(){
+ liquid.u_shadowPosition.value.set(+glassInput('shadowPosX').value,-+glassInput('shadowPosY').value)
+}
+for(const p of GLASS_PARAMS){
+ const el=glassInput(p.id)
+ const format=()=>{const out=glassInput(p.out||p.id+'Out');if(out)out.textContent=glassRaw(p)+p.unit}
+ el.oninput=()=>{
+  if(p.uniform){
+   const v=glassUniformValue(p)
+   liquid[p.uniform].value=p.uniform==='u_blurEdge'?(v?1:0):v
+  }
+  if(p.id==='tintColor'||p.id==='tintAlpha')syncGlassColor()
+  if(p.id==='shadowPosX'||p.id==='shadowPosY')syncGlassShadow()
+  format();previousState=null
+ }
+ format()
+}
+syncGlassColor();syncGlassShadow()
 function material(mode,color=0xffffff){
  return new T.ShaderMaterial({uniforms:{...liquid,phase,azimuth,albedo:{value:new T.Color(color)},night,ambient,envMap:{value:environment},wear:{value:residue},power,screenBrightness,wall:{value:tex}},vertexShader:`
  centroid varying vec3 localPos;centroid varying vec3 n,v;centroid varying vec2 st;
@@ -448,7 +489,23 @@ function reset(){aim(false);note.x=90;note.y=174;sizeNote(note.w,note.h);x=y=vx=
 $('reset').onclick=reset
 $('power').onclick=()=>{power.value=1-power.value;$('power').classList.toggle('on',!power.value);previousState=null}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
-canvas.onwheel=e=>{e.preventDefault();dolly(cameraDistance*Math.exp(e.deltaY*.001))}
+canvas.onwheel=e=>{
+ e.preventDefault()
+ if(!e.ctrlKey&&onNote(hit(e))&&note.maxScroll>0){
+  scrollNote(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?note.h:1))
+  return
+ }
+ dolly(cameraDistance*Math.exp(e.deltaY*.001))
+}
+let scrollHide=0
+function scrollNote(delta){
+ const position=clamp(note.scroll+delta,0,note.maxScroll)
+ if(position!==note.scroll){note.scroll=position;dirty=true}
+ if(note.maxScroll){
+  note.scrolling=true;dirty=true
+  clearTimeout(scrollHide);scrollHide=setTimeout(()=>{note.scrolling=false;dirty=true},700)
+ }
+}
 canvas.ondblclick=e=>{if(!e.altKey)pick(e)}
 function onNote(p){return notes&&power.value&&p&&p[0]>=note.x&&p[0]<=note.x+note.w&&p[1]>=note.y&&p[1]<=note.y+note.h}
 function inside(p){if(notes)return onNote(p);return power.value&&p&&p[0]>=px&&p[0]<=px+640&&p[1]>=py&&p[1]<=py+280}
@@ -506,20 +563,26 @@ canvas.onpointerdown=e=>{
  let p=hit(e);last=e;action=e.shiftKey?'move':mode
  if(onNote(p)){
   let a=p[0]-note.x,b=p[1]-note.y
-  if(a>note.w-48&&b>note.h-48){action='resize';last=[note.w-a,note.h-b];return}
-  if(note.photo){action='note';last=[a,b];return}
+  const rx=(note.w-a)/note.unit,ry=(note.h-b)/note.unit
+  if(rx<48&&ry<48&&(note.quick||Math.hypot(rx-42,ry-42)>30)){action='resize';last=[note.w-a,note.h-b];return}
   const u=note.unit
   a/=u;b/=u
   const baseW=note.quick?724:604,baseH=note.quick?788:764
   a-=clamp(a-baseW/2,0,Math.max(0,note.w/u-baseW))
   b-=clamp(b-baseH/2,0,Math.max(0,note.h/u-baseH))
-  if(note.quick&&a<120&&b<90){setNotesVisible(false);action=''}
-  else if(note.quick&&b<90&&a>484&&a<561){$('styleSelect').value='glass';styleNote();action=''}
-  else if(note.quick&&b<90&&a>=561&&a<634){openTab('camera');action=''}
-  else if(note.quick&&(a>634&&b<90||a>623&&b>685)||!note.quick&&a>510&&b>672){action='';editNote()}else if(!note.quick&&a<201&&b<91){setNotesVisible(false);action=''}
-  else if(!note.quick&&a>330&&a<403&&b<90&&historyNotes.length){
-   Object.assign(note,historyNotes.pop());storeNote();dirty=true;action=''
-  }else{action='note';last=[p[0]-note.x,p[1]-note.y]}
+  const top=b<90,bottom=b>baseH-79
+  if(top&&(note.quick?a<120:a<201)){setNotesVisible(false);action=''}
+  else if(top&&(note.quick?a>484&&a<561:a>445)){setNotePanelOpen(true);action=''}
+  else if(top&&note.quick&&a>=561&&a<634){openTab('camera');action=''}
+  else if((top&&note.quick&&a>634)||(bottom&&!note.quick&&a>510)){editNote(true);action=''}
+  else if(top&&!note.quick&&a>320&&a<400&&historyNotes.length){void undoNote();action=''}
+  else if(!top&&!bottom&&e.pointerType==='touch'&&note.maxScroll>0){action='noteScroll';last=p}
+  else if(bottom&&(note.quick?a>623:a>103&&a<170)){
+   editNote()
+   if(!note.quick&&editor.open)$('photoFile').click()
+   action=''
+  }
+  else{action='note';last=[p[0]-note.x,p[1]-note.y]}
   return
  }
  if(inside(p)){
@@ -539,6 +602,11 @@ canvas.onpointermove=e=>{
  if(!action||action==='pinch')return
  if(action==='resize'){
   const p=hit(e);if(p)sizeNote(Math.min(W-note.x-6,p[0]-note.x+last[0]),Math.min(H-note.y-6,p[1]-note.y+last[1]))
+  return
+ }
+ if(action==='noteScroll'){
+  const p=hit(e)
+  if(p){scrollNote((last[1]-p[1])/note.unit);last=p}
   return
  }
  if(action==='note'){
@@ -564,53 +632,165 @@ canvas.onpointerup=canvas.onpointercancel=e=>{
  pointers.delete(e.pointerId);if(!pointers.size){action='';if(e.timeStamp-last?.timeStamp>60)vx=vy=0}
 }
 const historyNotes=[]
+const fields={body:'bodyText',recipient:'to',wish:'wish'}
 function content(){
- return {body:note.body,recipient:note.recipient,wish:note.wish}
+ const {body,recipient,wish,blocks}=note
+ return {body,recipient,wish,blocks}
 }
 const sampleNote=content()
-note.body='冬日未眠 祝我们好在来年 ovo'
-note.recipient='';note.wish=''
-const quickSample=content()
-Object.assign(note,sampleNote)
-const fields={body:'bodyText',recipient:'to',wish:'wish'}
-function storeNote(){
- try{localStorage.setItem('ipad.note.v1',JSON.stringify(content()))}catch{}
+const quickSample={body:'冬日未眠 祝我们好在来年 ovo',recipient:'',wish:'',blocks:[]}
+const emptyNote={body:'',recipient:'',wish:'',blocks:[]}
+let documents=[{id:'sample',...sampleNote}],activeNote='sample',draftId
+let editorBusy=false,insertTarget,noteReady=false
+const editor=$('editor'),editorBlocks=$('noteBlocks')
+const noteTitle=document=>[document.body,...document.blocks.map(block=>block.text)]
+ .find(text=>text?.trim())?.trim().split('\n')[0].slice(0,42)??'无标题便签'
+
+function refreshDocuments(){
+ $('noteDocuments').replaceChildren(...documents.map(doc=>new Option(noteTitle(doc),doc.id)))
+ $('noteDocuments').value=activeNote
 }
-try{
- const saved=JSON.parse(localStorage.getItem('ipad.note.v1'))
- if(saved&&Object.keys(fields).every(k=>typeof saved[k]==='string'))
-  for(const k of Object.keys(fields))note[k]=saved[k]
-}catch{}
-let original
+function showDocument(doc){
+ activeNote=doc.id
+ const {body,recipient,wish,blocks}=doc
+ Object.assign(note,{body,recipient,wish,blocks,scroll:doc.scroll??0})
+ refreshDocuments()
+ dirty=true
+}
+function saveDocuments(next=documents,active=activeNote){
+ return writeLocal('notes',{active,documents:next.map(doc=>({...doc,blocks:serializeBlocks(doc.blocks)}))})
+}
+async function restoreDocuments(){
+ try{
+  const saved=await readLocal('notes')
+  if(saved?.documents.length){
+   documents=await Promise.all(saved.documents.map(async doc=>({...doc,blocks:await loadBlocks(doc.blocks)})))
+   showDocument(documents.find(doc=>doc.id===saved.active)??documents[0])
+  }else{
+   const legacy=JSON.parse(localStorage.getItem('ipad.note.v1'))
+   if(legacy&&Object.keys(fields).every(key=>typeof legacy[key]==='string')){
+    documents=[{...documents[0],...legacy,blocks:[]}]
+    showDocument(documents[0])
+   }
+  }
+ }catch{$('noteStatus').textContent='无法载入本机便签。'}
+ noteReady=true
+}
+refreshDocuments()
+$('noteDocuments').onchange=()=>{
+ if(!noteReady||editorBusy){$('noteDocuments').value=activeNote;return}
+ const previous=documents.find(doc=>doc.id===activeNote)
+ previous.scroll=note.scroll
+ showDocument(documents.find(doc=>doc.id===$('noteDocuments').value))
+ historyNotes.length=0
+ setNotesVisible(true)
+ saveDocuments().catch(()=>$('noteStatus').textContent='无法保存当前便签选择。')
+}
+function collectBlocks(){
+ return Array.from(editorBlocks.children,node=>node.tagName==='TEXTAREA'?{text:node.value}:node.noteImage)
+}
 function populate(values){
- for(const [key,id] of Object.entries(fields))$(id).value=values[key]
+ const textArea=(value,first)=>{
+  const area=document.createElement('textarea')
+  if(first){area.id='bodyText';area.placeholder='开始写便签…'}
+  area.setAttribute('aria-label',first?'便签正文':'继续写便签')
+  area.value=value
+  return area
+ }
+ const blocks=[{text:values.body},...values.blocks]
+ editorBlocks.replaceChildren(...blocks.map((block,i)=>{
+  if(!block.image)return textArea(block.text,i===0)
+  const figure=document.createElement('figure')
+  figure.noteImage=block
+  const image=document.createElement('img')
+  image.src=block.data;image.alt=block.alt||'便签图片'
+  const remove=document.createElement('button')
+  remove.type='button';remove.textContent='✕';remove.setAttribute('aria-label','移除图片')
+  remove.onclick=()=>{figure.remove()}
+  figure.append(image,remove)
+  return figure
+ }))
+ for(const key of ['recipient','wish'])$(fields[key]).value=values[key]
  $('warning').textContent=''
 }
-function editNote(){
- if(note.photo){$('photoFile').click();return}
- original=content();populate(original)
- $('editor').returnValue='';$('editor').showModal();$('bodyText').focus()
+function editNote(create=false){
+ if(!noteReady||editor.open||editorBusy)return
+ draftId=create?crypto.randomUUID():activeNote
+ populate(create?emptyNote:content())
+ insertTarget=$('bodyText')
+ setNotePanelOpen(false)
+ editor.returnValue='';editor.showModal();$('bodyText').focus()
+ $('editorScroll').scrollTop=0
 }
-$('editText').onclick=()=>{setNotePanelOpen(false);editNote()}
-function updateDraft(){
- const count=note.lines($('bodyText').value).length
- $('warning').textContent=count>14?'排版后共 '+count+' 行，便签最多容纳 14 行。请缩短正文。':''
- if(count>14)return false
- for(const [key,id] of Object.entries(fields))note[key]=$(id).value
- dirty=true;return true
+$('editText').onclick=()=>editNote()
+$('newNote').onclick=()=>editNote(true)
+$('restore').onclick=()=>populate(note.quick?quickSample:sampleNote)
+editorBlocks.onfocusin=e=>{if(e.target.tagName==='TEXTAREA')insertTarget=e.target}
+$('pickPhoto').onclick=()=>$('photoFile').click()
+
+async function insertImages(files){
+ if(!files.length||editorBusy)return
+ editorBusy=true
+ const area=insertTarget?.isConnected?insertTarget:editorBlocks.lastElementChild
+ const index=Array.from(editorBlocks.children).indexOf(area)
+ const from=area.selectionStart,to=area.selectionEnd
+ try{
+  const images=await Promise.all(files.map(async file=>{
+   const image=await loadPhoto(file)
+   return {image,data:encodeImage(image),alt:file.name}
+  }))
+  if(!editor.open||!area.isConnected)return
+  const blocks=collectBlocks()
+  blocks.splice(index,1,{text:area.value.slice(0,from)},...images.flatMap((image,i)=>i?[{text:''},image]:[image]),{text:area.value.slice(to)})
+  const [{text:body},...rest]=blocks
+  populate({body,blocks:rest,recipient:$('to').value,wish:$('wish').value})
+  insertTarget=editorBlocks.children[index+images.length*2]
+  insertTarget.focus();insertTarget.setSelectionRange(0,0)
+ }catch{$('warning').textContent='无法打开图片，请尝试 JPG、PNG 或 WebP。'}
+ finally{editorBusy=false}
 }
-$('editor').oninput=updateDraft
-$('editor').querySelector('form').onsubmit=e=>{
- if(e.submitter?.value==='save'&&!updateDraft())e.preventDefault()
+$('photoFile').onchange=e=>{
+ const files=Array.from(e.target.files)
+ e.target.value=''
+ void insertImages(files)
 }
-$('restore').onclick=()=>{populate(note.quick?quickSample:sampleNote);updateDraft()}
-$('editor').onclose=()=>{
- if($('editor').returnValue==='save'){
-  if(Object.keys(fields).some(key=>note[key]!==original[key]))historyNotes.push(original)
-  storeNote()
- }
- else Object.assign(note,original)
- dirty=true
+editor.onpaste=e=>{
+ const files=Array.from(e.clipboardData.files).filter(file=>file.type.startsWith('image/'))
+ if(files.length){e.preventDefault();void insertImages(files)}
+}
+editor.querySelector('form').onsubmit=async e=>{
+ if(e.submitter?.value==='cancel')return
+ e.preventDefault()
+ if(editorBusy)return
+ const [{text:body},...blocks]=collectBlocks()
+ const original=documents.find(doc=>doc.id===draftId)
+ const doc={id:draftId,body,blocks,recipient:$('to').value,wish:$('wish').value}
+ const next=original?documents.map(item=>item===original?doc:item):[...documents,doc]
+ editorBusy=true
+ try{
+  await saveDocuments(next,draftId)
+  if(original)historyNotes.push(original)
+  else historyNotes.length=0
+  documents=next
+  showDocument(doc);setNotesVisible(true)
+  editor.close('save')
+ }catch{$('warning').textContent='无法保存到本机，编辑内容仍可修改后重试。'}
+ finally{editorBusy=false}
+}
+editor.oncancel=e=>{if(editorBusy)e.preventDefault()}
+$('editor').querySelector('[value=cancel]').onclick=e=>{if(editorBusy)e.preventDefault()}
+
+async function undoNote(){
+ if(editorBusy)return
+ const doc=historyNotes.at(-1)
+ if(!doc||doc.id!==activeNote)return
+ const next=documents.map(item=>item.id===doc.id?doc:item)
+ editorBusy=true
+ try{
+  await saveDocuments(next)
+  documents=next;historyNotes.pop();showDocument(doc)
+ }catch{$('noteStatus').textContent='无法保存撤销后的便签。';setNotePanelOpen(true)}
+ finally{editorBusy=false}
 }
 $('envAngle').oninput=()=>{azimuth.value=Number($('envAngle').value)/360;$('angleVal').textContent=$('envAngle').value+'°';previousState=null}
 let outerPhoto,wallPhoto,outerURL
@@ -662,35 +842,16 @@ for(const id of sliders)$(id).oninput=lightChanged
 function sizeNote(w,h){
  note.w=clamp(Math.round(w),300,W-12);note.h=clamp(Math.round(h),240,H-61)
  note.x=Math.min(note.x,W-note.w-6);note.y=Math.min(note.y,H-note.h-6)
- note.unit=note.photo?Math.min(1,note.w/380,note.h/380):Math.min(1,note.w/(note.quick?724:604),note.h/(note.quick?788:764))
+ note.unit=Math.min(1,note.w/(note.quick?724:604),note.h/(note.quick?788:764))
  liquid.windowSize.value.set(note.w,note.h);liquid.uiScale.value=note.unit
  $('readW').textContent=$('paperW').value=note.w
  $('readH').textContent=$('paperH').value=note.h
  dirty=true
 }
-function contentMode(){
- note.photo=$('contentMode').value==='photo'
- if(note.photo&&!note.image)note.image=landscape('dusk')
- note.fit=$('fit').value
- $('fitRow').hidden=!note.photo;$('styleRow').hidden=note.photo
- $('editTextRow').hidden=note.photo
- liquid.photoMode.value=note.photo;liquid.quick.value=!note.photo&&note.quick
- sizeNote(note.w,note.h)
- setNotesVisible(true)
-}
-$('contentMode').onchange=$('fit').onchange=contentMode
 $('paperW').oninput=$('paperH').oninput=()=>sizeNote(+$('paperW').value,+$('paperH').value)
-$('transmit').oninput=()=>{
- liquid.transmission.value=+$('transmit').value/100
- $('readT').textContent=$('transmit').value+'%';previousState=null
-}
-$('transmit').oninput()
 function styleNote(){
- const useExample=JSON.stringify(content())===JSON.stringify(note.quick?quickSample:sampleNote)
  note.quick=$('styleSelect').value==='quick';liquid.quick.value=note.quick
- if(useExample)Object.assign(note,note.quick?quickSample:sampleNote)
  sizeNote(note.quick?724:604,note.quick?788:764)
- contentMode()
 }
 const tabs=['appearance','camera','light','render','video','snapshot']
 function openTab(tab){
@@ -731,7 +892,7 @@ $('follow').onchange=lightChanged
 for(const id of ['caption','showStatus','snowIcon','charge']){
  $(id).onchange=()=>{note[id]=$(id).checked;dirty=true}
 }
-$('styleSelect').onchange=styleNote
+$('styleSelect').onchange=()=>{styleNote();setNotesVisible(true)}
 styleNote()
 function presetChanged(){
  const mode=$('preset').value
@@ -809,13 +970,15 @@ function selectBackground(i){
 $('wallChoice').onchange=()=>{selectBackground(+$('wallChoice').value);setNotesVisible(true)}
 let frostFrame
 $('frost').oninput=()=>{
+ liquid.u_blurRadius.value=+$('frost').value
  $('readF').textContent=$('frost').value+' px'
+ previousState=null
  cancelAnimationFrame(frostFrame);frostFrame=requestAnimationFrame(()=>selectBackground(+$('wallChoice').value))
 }
 $('readF').textContent=$('frost').value+' px'
-for(const kind of ['Outer','Wall','Photo']){
+for(const kind of ['Outer','Wall']){
  const input=$(kind.toLowerCase()+'File')
- const error=kind==='Photo'?$('noteFileError'):$('fileError')
+ const error=$('fileError')
  $('pick'+kind).onclick=()=>input.click()
  input.onchange=async()=>{
   const file=input.files[0];if(!file)return
@@ -824,20 +987,15 @@ for(const kind of ['Outer','Wall','Photo']){
    const image=await loadPhoto(file)
    if(kind==='Outer'){
     outerPhoto=image;$('outside').lastElementChild.disabled=false;$('outside').value='custom';outsideChanged()
-   }else if(kind==='Wall'){
+   }else{
     const ctx=surface(2),k=Math.max(W/image.width,H/image.height)
     ctx.drawImage(image,(W-k*image.width)/2,(H-k*image.height)/2,k*image.width,k*image.height)
     wallPhoto=ctx.canvas
     backdrops[6]?.forEach(t=>t.dispose());delete backdrops[6]
     $('wallChoice').querySelector('[value="6"]').disabled=false;$('wallChoice').value=6;$('wallChoice').onchange()
-   }else{
-    note.image=image;$('contentMode').value='photo';contentMode()
-    const k=Math.min(950/image.width,804/image.height)
-    sizeNote(image.width*k+32,image.height*k+32)
    }
   }catch{
-   if(kind==='Photo')setNotePanelOpen(true)
-   else openTab('appearance')
+   openTab('appearance')
    error.textContent='无法打开此图片，请尝试 JPG、PNG 或 WebP。'
    error.hidden=false
   }
@@ -848,20 +1006,6 @@ $('blackScene').onclick=()=>selectBackground(3)
 selectBackground(galaxyBackground)
 $('darkScene').onclick=()=>selectBackground(0)
 $('colorScene').onclick=()=>selectBackground(1)
-$('glassStrength').oninput=()=>{
- liquid.strength.value=Number($('glassStrength').value)/100
- $('glassVal').textContent=$('glassStrength').value+'%'
- previousState=null
-}
-$('glassStrength').oninput()
-$('resetNoteGlass').onclick=()=>{
- for(const id of ['transmit','frost','glassStrength']){
-  const control=$(id)
-  control.value=control.defaultValue
-  control.dispatchEvent(new Event('input',{bubbles:true}))
- }
-}
-
 function setNotesVisible(visible){
  $('showNoteWindow').checked=visible
  if(notes===visible)return
@@ -1017,7 +1161,7 @@ function frame(now,videoFrame){
    previousState=null
    return
  }
- const sceneState=[notes,note.texture.version,yaw,pitch,roll,x,y,cameraDistance,focusDistance,cam.position.x,cam.position.y,cam.position.z,
+ const sceneState=[notes,note.texture.version,note.contentTexture.version,yaw,pitch,roll,x,y,cameraDistance,focusDistance,cam.position.x,cam.position.y,cam.position.z,
   innerWidth,innerHeight,tex.version].join(',')
  const state=[sceneState,sensor.motionStrength.value>0,screenBrightness.value,ae,...sensor.uniforms.whiteBalance.value].join(',')
  const auto=$('renderMode').value==='auto'
@@ -1161,7 +1305,7 @@ for(const id of ['videoRatio','videoSize','videoFPS'])$(id).onchange=updateVideo
 $('videoContainer').onchange=()=>{$('videoCodec').disabled=$('videoContainer').value==='mp4'}
 updateVideoSpec()
 
-function makeSnapshot(){
+function makeSnapshot(includeNote=true){
  const [width,height]=videoDimensions(),fps=+$('videoFPS').value
  const now=performance.now()
  return {
@@ -1170,14 +1314,14 @@ function makeSnapshot(){
   scene:{
    camera:{yaw,pitch,roll,x,y,cameraDistance,referenceDistance,referenceFraming,focusDistance,locked,
     tracked:tracked?.toArray()??null,mode},
-   note:{...content(),x:note.x,y:note.y},
+   note:{...(includeNote?{...content(),blocks:serializeBlocks(note.blocks),scroll:note.scroll}:emptyNote),x:note.x,y:note.y},
    screen:{powered:!!power.value,brightness:screenBrightness.value},
    player:{px,py,song,elapsed,playing},
    cameraResponse:{autoGain:sensor.uniforms.autoGain.value,whiteBalance:sensor.uniforms.whiteBalance.value.toArray()},
    animation:{wallpaperSeconds:galaxyWallpaper?.elapsed??0,handheldSeconds:(finderFrameTime??now)/1000},
   },
   output:{width,height,fps,frames:Math.round(fps*+$('videoDuration').value),framing:currentVideoCrop()},
-  images:{outside:encodeImage(outerPhoto),wallpaper:encodeImage(wallPhoto),note:encodeImage(note.image)},
+  images:{outside:encodeImage(outerPhoto),wallpaper:encodeImage(wallPhoto),note:null},
  }
 }
 
@@ -1305,18 +1449,37 @@ function validateSnapshotState(snapshot){
  }
 }
 
-async function restoreSnapshot(snapshot){
+async function restoreSnapshot(snapshot,{keepDocument=false}={}){
  if(snapshot?.format!=='ipad-studio-parameters'||snapshot.version!==1)throw Error('快照格式或版本不受支持。')
  const values=validateParameters($,snapshot.parameters)
  validateSnapshotState(snapshot)
- const [outside,wallpaper,photo]=await Promise.all(['outside','wallpaper','note'].map(
-  key=>decodeImage(snapshot.images?.[key],loadPhoto)))
+ const {camera,note:noteState,screen:screenState,player,cameraResponse}=snapshot.scene
+ const legacyPhoto=snapshot.parameters.note.contentMode==='photo'?snapshot.images?.note:null
+ const [outside,wallpaper,blocks]=await Promise.all([
+  decodeImage(snapshot.images?.outside??null,loadPhoto),
+  decodeImage(snapshot.images?.wallpaper??null,loadPhoto),
+  loadBlocks(keepDocument?undefined:legacyPhoto?[{data:legacyPhoto,alt:''}]:noteState.blocks),
+ ])
  if((snapshot.parameters.display.outside==='custom'&&!outside)||
   (snapshot.parameters.display.wallChoice==='6'&&!wallpaper))throw Error('快照缺少当前使用的图片。')
  if(exporting)throw Error('请等待视频导出结束。')
- historyNotes.length=0
- const {camera,note:noteState,screen:screenState,player,cameraResponse}=snapshot.scene
- outerPhoto=outside;wallPhoto=wallpaper;note.image=photo
+ if(!keepDocument){
+  const doc={id:crypto.randomUUID(),...Object.fromEntries(Object.keys(fields).map(key=>[key,noteState[key]])),blocks}
+  if(snapshot.parameters.note.contentMode==='photo'){
+   doc.body=doc.recipient=doc.wish=''
+   if(!doc.blocks.length){
+    const image=landscape('dusk')
+    doc.blocks=[{image,data:encodeImage(image),alt:''}]
+   }
+  }
+  if(Number.isFinite(noteState.scroll)&&noteState.scroll>=0)doc.scroll=noteState.scroll
+  const next=[...documents,doc]
+  if(!cliRender)await saveDocuments(next,doc.id)
+  documents=next
+  historyNotes.length=0
+  showDocument(doc)
+ }
+ outerPhoto=outside;wallPhoto=wallpaper
  backdrops[6]?.forEach(texture=>texture.dispose());delete backdrops[6]
  $('outside').lastElementChild.disabled=!outside
  $('wallChoice').querySelector('[value="6"]').disabled=!wallpaper
@@ -1327,12 +1490,10 @@ async function restoreSnapshot(snapshot){
  const noteWidth=+$('paperW').value,noteHeight=+$('paperH').value
  const noteVisible=$('showNoteWindow').checked
  styleNote()
- for(const key of Object.keys(fields))note[key]=noteState[key]
  note.x=Math.max(6,noteState.x);note.y=Math.max(55,noteState.y)
  sizeNote(noteWidth,noteHeight);setNotesVisible(noteVisible)
  for(const id of ['brand','caption','showStatus','snowIcon','charge'])$(id).onchange()
- $('transmit').oninput();$('glassStrength').oninput()
- $('readF').textContent=$('frost').value+' px'
+ for(const p of GLASS_PARAMS){const el=glassInput(p.id);if(el.oninput)el.oninput()}
  selectBackground(+$('wallChoice').value)
  outsideChanged();$('envAngle').oninput();nightChanged()
  power.value=Number(screenState.powered)
@@ -1349,7 +1510,7 @@ async function restoreSnapshot(snapshot){
  videoX=clamp(snapshot.output.framing.x,-.7,.7);videoY=clamp(snapshot.output.framing.y,-.7,.7)
  sensor.uniforms.autoGain.value=cameraResponse.autoGain
  sensor.uniforms.whiteBalance.value.fromArray(cameraResponse.whiteBalance)
- updateVideoSpec();$('videoRenderer').onchange();updateShakeControls()
+ updateVideoSpec();$('videoRenderer').onchange();$('videoContainer').onchange();updateShakeControls()
  photoSettings();presetChanged();invalidateTrace()
 }
 
@@ -1360,7 +1521,11 @@ $('snapshotFile').onchange=async()=>{
  input.value=''
  $('importSnapshot').disabled=true
  try{
-  await restoreSnapshot(JSON.parse(await file.text()))
+  const snapshot=JSON.parse(await file.text())
+  if(!noteReady||editorBusy)throw Error('请等待便签载入或保存完成。')
+  editorBusy=true
+  try{await restoreSnapshot(snapshot)}
+  finally{editorBusy=false}
   $('snapshotStatus').textContent='快照已载入。'
  }catch(error){$('snapshotStatus').textContent='载入失败。'+error.message}
  finally{$('importSnapshot').disabled=false}
@@ -1466,6 +1631,49 @@ async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock
 $('exportVideo').onclick=()=>{
  if(!$('videoDuration').reportValidity())return
  renderVideo().catch(error=>console.error(error))
+}
+
+if(!cliRender){
+ const defaults=makeSnapshot(false)
+ const buttons=Array.from(document.querySelectorAll('[data-save-parameters],[data-reset-parameters]'))
+ function parameterStatus(message){
+  for(const status of document.querySelectorAll('[data-parameter-status]'))status.textContent=message
+ }
+ function enableParameterButtons(enabled){
+  for(const button of buttons)button.disabled=!enabled
+ }
+ for(const button of buttons)button.onclick=async()=>{
+  enableParameterButtons(false)
+  try{
+   if(button.hasAttribute('data-save-parameters')){
+    if(!$('videoDuration').reportValidity())throw Error('视频时长无效。')
+    await writeLocal('parameters',makeSnapshot(false))
+    parameterStatus('参数已保存，下次打开时自动载入。')
+   }else{
+    const reset=structuredClone(defaults)
+    reset.scene.camera.cameraDistance=reset.scene.camera.referenceDistance=initialDistance()
+    reset.scene.camera.focusDistance=reset.scene.camera.locked=initialDistance()
+    await restoreSnapshot(reset,{keepDocument:true})
+    await writeLocal('parameters')
+    parameterStatus('已恢复所有默认参数。')
+   }
+  }catch(error){parameterStatus(error.message||'无法保存本机参数。')}
+  finally{enableParameterButtons(true)}
+ }
+ enableParameterButtons(false)
+ $('noteDocuments').disabled=$('newNote').disabled=$('editText').disabled=true
+ void Promise.all([
+  restoreDocuments(),
+  (async()=>{
+   try{
+    const saved=await readLocal('parameters')
+    if(saved)await restoreSnapshot(saved,{keepDocument:true})
+   }catch{parameterStatus('无法载入本机参数。')}
+  })(),
+ ]).finally(()=>{
+  enableParameterButtons(true)
+  $('noteDocuments').disabled=$('newNote').disabled=$('editText').disabled=false
+ })
 }
 
 if(cliRender){

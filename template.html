@@ -90,36 +90,60 @@ canvas.aim{cursor:crosshair}
 #videoPreview:active{cursor:grabbing}
 #videoPanel .framingActions{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px}
 #videoPanel .framingActions p{margin:0}
+
+#editor{width:min(520px,94vw);padding:18px}
+#editor form{display:flex;flex-direction:column;gap:10px;max-height:calc(92dvh - 38px);min-height:0}
+#editor h2{font-size:17px;margin:0}
+#editor nav{flex-wrap:wrap;gap:4px}
+#editor button,#notePanel .pick{white-space:nowrap}
+#noteDocuments{flex:1;min-width:0}
+#editorScroll{min-height:110px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;user-select:text;padding:2px 6px 2px 2px}
+#editorScroll textarea{height:auto;min-height:120px;resize:vertical;margin:0 0 8px;field-sizing:content;max-height:none}
+#editorScroll textarea:not(:first-child){min-height:58px}
+#editorScroll figure{margin:0 0 8px;position:relative;border-radius:12px;overflow:hidden;background:#151619}
+#editorScroll img{display:block;width:100%;max-height:300px;object-fit:contain}
+#editorScroll figure button{position:absolute;top:6px;right:6px;background:#111e;min-width:32px;height:32px}
+#editorScroll input{margin:5px 0 12px}
+#warning{margin:0}
+#notePanel .choices{gap:6px}
+#notePanel .choices select{max-width:none}
+#glassControls .glassGroup{margin:2px 0 6px;border-top:1px solid #ffffff12;padding-top:5px}
+#glassControls summary{cursor:pointer;font-size:12px;color:#a4a5ae;padding:5px 0;list-style:none;display:flex;justify-content:space-between;align-items:center}
+#glassControls summary::-webkit-details-marker{display:none}
+#glassControls summary:after{content:"▾";font-size:11px;transition:transform .15s}
+#glassControls details:not([open]) summary:after{transform:rotate(-90deg)}
+#glassControls label{min-height:38px}
+#glassControls input[type=range]{width:46%}
+#glassControls input[type=color]{width:42px;height:26px;border:0;padding:0;background:none;cursor:pointer}
 </style>
 <div id="sceneBackdrop" aria-hidden="true"></div><canvas></canvas><div id="videoCropGuide" aria-hidden="true" hidden></div><div id="sampling" hidden></div><div id="reticle" hidden></div><header><strong><svg viewBox="0 0 30 30"><g transform="rotate(-14 15 15)"><rect x="5" y="3" width="20" height="24" rx="4"/><path d="M12 23h6"/></g></svg>iPad Pro <small>13″ &nbsp; M5</small></strong><nav><button id="settings" aria-expanded="false" title="设置" aria-label="设置"></button><button id="view" title="便签" aria-label="便签" aria-expanded="false" aria-controls="notePanel"></button><button id="power" title="熄屏 / 亮屏" aria-label="熄屏 / 亮屏"></button><button id="reset" title="恢复初始视角" aria-label="恢复初始视角"></button><button id="screenshot" title="截图：当前画面" aria-label="截图：当前画面"></button><button id="screenshotScreen" title="截图：iPad 屏幕内容" aria-label="截图：iPad 屏幕内容"></button><button id="full" title="全屏" aria-label="全屏"></button></nav></header>
 <footer><nav><button id="rotate" class="on">旋转</button><button id="move">移动</button><button id="flip">翻面</button></nav><nav><button id="minus" aria-label="拉远镜头" title="拉远镜头"></button><output id="cameraDistance" aria-label="镜头距机身" title="镜头距机身"></output><button id="plus" aria-label="拉近镜头" title="拉近镜头"></button></nav></footer>
 <aside id="notePanel" class="panelControls" aria-labelledby="notePanelTitle" hidden>
 <nav class="settingsTitle"><b id="notePanelTitle">便签</b><button id="closeNotePanel" aria-label="关闭便签面板">✕</button></nav>
 <label>显示便签窗口<input id="showNoteWindow" type="checkbox" role="switch" checked></label>
-<h4>窗口内容</h4>
-
-<div class="choices"><select id="contentMode" aria-label="窗口内容"><option value="text">文字便签</option><option value="photo">纯图展示</option></select><button class="pick" id="pickPhoto">导入图片</button></div>
-<input hidden type="file" accept="image/*" id="photoFile">
-<p id="noteFileError" hidden role="alert"></p>
-<label id="fitRow">图片适配<select id="fit"><option value="contain">完整显示</option><option value="cover">填满裁剪</option></select></label>
-<label id="styleRow">窗口样式<select id="styleSelect"><option value="glass">液态玻璃</option><option value="quick">快速备忘录</option></select></label>
-<div class="choices" id="editTextRow"><button class="pick" id="editText">编辑文字</button></div>
+<h4>便签文档</h4>
+<div class="choices"><select id="noteDocuments" aria-label="切换便签"></select><button class="pick" id="newNote">新建</button><button class="pick" id="editText">编辑</button></div>
+<p id="noteStatus" role="status"></p>
+<label>窗口样式<select id="styleSelect"><option value="glass">液态玻璃</option><option value="quick">快速备忘录</option></select></label>
 <h4>窗口尺寸</h4>
 <label>宽度<input type="range" id="paperW" min="300" max="1588"><output id="readW"></output></label>
 <label>高度<input type="range" id="paperH" min="240" max="1139"><output id="readH"></output></label>
 <p>也可拖动窗口右下角调整大小。</p>
-<h4>液态玻璃</h4>
-<div class="choices"><button class="pick" id="resetNoteGlass">恢复玻璃默认值</button></div>
-<label>透光率<input type="range" id="transmit" min="0" max="100" value="6"><output id="readT"></output></label>
-<label>磨砂<input type="range" id="frost" min="0" max="42" value="34"><output id="readF"></output></label>
-<label>折射强度<input id="glassStrength" type="range" min="0" max="160" value="68"><output id="glassVal"></output></label>
+<h4>液态玻璃 · Liquid Glass Studio</h4>
+<p>按钮玻璃参数与 iyinchao/liquid-glass-studio 一一对应；便签面板保持原有外观。</p>
+<div id="glassControls"></div>
+<div class="choices"><button class="pick" data-save-parameters>保存参数</button><button class="pick" data-reset-parameters>恢复所有默认参数</button></div>
+<p data-parameter-status role="status"></p>
 </aside>
 <aside id="preferences" hidden>
 <nav class="settingsTitle"><b>设置</b><button id="closeSettings" aria-label="关闭设置">✕</button></nav>
 <nav class="tabs"><button id="appearance" aria-expanded="false">显示</button><button id="camera" aria-expanded="false">镜头</button><button id="light" aria-expanded="false">灯光</button><button id="render" aria-expanded="false">渲染</button><button id="video" aria-expanded="false">视频</button><button id="snapshot" aria-expanded="false">快照</button></nav>
 <section id="snapshotPanel" class="cameraControls" hidden>
+<nav><b>本机参数</b></nav>
+<div class="cameraActions"><button data-save-parameters>保存参数</button><button data-reset-parameters>恢复所有默认参数</button></div>
+<p data-parameter-status role="status"></p>
 <nav><b>参数快照</b></nav>
-<p>保存当前构图、镜头、灯光、便签、渲染和视频设置。导入的图片和便签文字会一并写入文件。</p>
+<p>保存当前构图、镜头、灯光、便签、渲染和视频设置。背景图片和当前便签的图文会一并写入文件。</p>
 <div class="cameraActions"><button id="exportSnapshot">保存快照</button><button id="importSnapshot">载入快照</button></div>
 <input type="file" id="snapshotFile" accept=".json,application/json" hidden>
 <p id="snapshotStatus" role="status"></p>
@@ -206,6 +230,18 @@ canvas.aim{cursor:crosshair}
 <label>暖度<span id="warmVal"></span><input id="warm" type="range" min="0" max="100" value="32"></label>
 <hr style="margin:18px 0;border:0;border-top:1px solid #ffffff28"><nav><b>屏幕壁纸</b><button id="blackScene">纯黑</button><button id="winter">初雪</button><button id="darkScene" class="on">深色</button><button id="colorScene">壁纸</button></nav>
 </aside>
-</aside><dialog id="editor"><form method="dialog"><label>便签正文<textarea id="bodyText" autofocus></textarea></label><p id="warning"></p><label>署名<input id="to" maxlength="24"></label><label>祝福语<input id="wish" maxlength="28"></label><nav><button value="cancel" formnovalidate>取消</button><button type="button" id="restore">恢复示例</button><button class="on" value="save">完成</button></nav></form></dialog>
+</aside><dialog id="editor" aria-labelledby="editorTitle">
+<form method="dialog">
+<nav><h2 id="editorTitle">编辑便签</h2><button type="button" id="pickPhoto">插入图片</button></nav>
+<input hidden type="file" accept="image/*" id="photoFile" multiple>
+<div id="editorScroll">
+<div id="noteBlocks"><textarea id="bodyText" aria-label="便签正文" placeholder="开始写便签…" autofocus></textarea></div>
+<label>署名<input id="to" maxlength="24"></label>
+<label>祝福语<input id="wish" maxlength="28"></label>
+</div>
+<p id="warning" role="status"></p>
+<nav><button value="cancel">取消</button><button type="button" id="restore">恢复示例</button><button class="on" value="save">完成</button></nav>
+</form>
+</dialog>
 <dialog id="videoProgress" aria-labelledby="videoProgressTitle"><h3 id="videoProgressTitle">正在渲染视频</h3><progress id="videoProgressBar" value="0"></progress><p id="videoProgressText" role="status"></p><button id="cancelVideo">取消导出</button></dialog>
 <script>/*APP*/</script></html>
