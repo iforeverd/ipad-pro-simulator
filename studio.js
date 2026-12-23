@@ -6,7 +6,7 @@ import {landscape,loadPhoto} from './scenes.js'
 import {makeGalaxyWallpaper} from './galaxy-wallpaper/wallpaper.js'
 import {handheldMotion} from './handheld.js'
 import {createVideoExport} from './video-export.js'
-import {makeCameraProcessing,cameraResponse} from './camera-processing.js'
+import {makeCameraProcessing} from './camera-processing.js'
 import {videoCrop,videoPan} from './video-framing.js'
 import {readParameters,validateParameters,encodeImage,decodeImage} from './parameter-snapshot.js'
 let notes=true
@@ -1227,37 +1227,53 @@ function sceneScreenshot(){
 let screenCapture
 function screenScreenshot(){
  screenCapture??=(()=>{
-  // Use the real screen material's full finish pass, not just its emission.
-  // Glass rims, refracted controls and reflections live in finish.glsl.
-  const material=new T.ShaderMaterial({
-   uniforms:{...screen.material.uniforms,...sensor.uniforms,wall:{value:null},tone,exposure:{value:0}},
-   defines:{MODE:2},
-   vertexShader:`centroid varying vec3 localPos;centroid varying vec3 n,v;centroid varying vec2 st;
-void main(){
- st=uv;localPos=vec3((uv.x-.5)*${activeWidthMm*mm},(uv.y-.5)*${activeHeightMm*mm},0.);
- n=vec3(0.,0.,1.);v=vec3(0.,0.,1.);gl_Position=vec4(position.xy,0.,1.);
-}`,
-   fragmentShader:`centroid varying vec3 n,v;centroid varying vec2 st;uniform sampler2D wall;
-uniform float power,tone,exposure;
-${cameraResponse}
+  // A screen capture is display-referred, like an iOS screenshot: keep the
+  // screen's own UI emission and night tint, but none of the camera/lens
+  // response (focus, focal length, EV, white balance, glow or reflections).
+  const supersample=2,width=panelWidth*supersample,height=panelHeight*supersample
+  const rawMaterial=new T.ShaderMaterial({
+   uniforms:{...liquid,wall:{value:null},night,power},
+   vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
+   fragmentShader:`varying vec2 st;uniform sampler2D wall;uniform float night,power;
 ${core}
 ${composite}
-${finish}
-gl_FragColor=vec4(photoResponse(col,exposure,tone,0.),1.);
+void main(){
+ vec4 layer=texture2D(wall,st);
+ vec3 light=screenRadiance(layer)*exp2(night*vec3(0.,-.39,-1.08));
+ gl_FragColor=vec4(clamp(power*light,0.,1.),1.);
 }`,
    depthTest:false,depthWrite:false,
   })
-  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1)
-  const quad=new T.Mesh(new T.PlaneGeometry(2,2),material);quad.frustumCulled=false;scene.add(quad)
+  const resolveMaterial=new T.ShaderMaterial({
+   uniforms:{source:{value:null}},
+   vertexShader:rawMaterial.vertexShader,
+   fragmentShader:`varying vec2 st;uniform sampler2D source;
+vec3 displayResponse(vec3 color){
+ // Fixed display gamma with a soft highlight shoulder, independent of the
+ // photographic exposure. This is the sRGB-like look of the screen itself.
+ vec3 c=max(color,0.)*1.065;
+ vec3 excess=max(c-.68,0.);
+ return pow(min(c,vec3(.68))+excess/(1.+excess/.32),vec3(1./2.2));
+}
+void main(){gl_FragColor=vec4(displayResponse(texture2D(source,st).rgb),1.);}`,
+   depthTest:false,depthWrite:false,
+  })
+  const camera=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  const rawScene=new T.Scene(),resolveScene=new T.Scene()
+  const rawQuad=new T.Mesh(new T.PlaneGeometry(2,2),rawMaterial),resolveQuad=new T.Mesh(new T.PlaneGeometry(2,2),resolveMaterial)
+  rawQuad.frustumCulled=false;resolveQuad.frustumCulled=false;rawScene.add(rawQuad);resolveScene.add(resolveQuad)
+  const floatTarget=renderer.extensions.has('EXT_color_buffer_float')
+  const rawTarget=new T.WebGLRenderTarget(width,height,{depthBuffer:false,type:floatTarget?T.HalfFloatType:T.UnsignedByteType,minFilter:T.LinearFilter,magFilter:T.LinearFilter})
+  resolveMaterial.uniforms.source.value=rawTarget.texture
   const target=new T.WebGLRenderTarget(panelWidth,panelHeight,{depthBuffer:false})
-  return {material,scene,camera,target,pixels:new Uint8Array(panelWidth*panelHeight*4)}
+  return {rawMaterial,rawScene,resolveScene,camera,rawTarget,target,pixels:new Uint8Array(panelWidth*panelHeight*4)}
  })()
- const {material,scene,camera,target,pixels}=screenCapture
- material.uniforms.wall.value=notes?note.texture:tex
- material.uniforms.exposure.value=+$('ev').value
+ const {rawMaterial,rawScene,resolveScene,camera,rawTarget,target,pixels}=screenCapture
+ rawMaterial.uniforms.wall.value=notes?note.texture:tex
  const previous=renderer.getRenderTarget()
  try{
-  renderer.setRenderTarget(target);renderer.render(scene,camera)
+  renderer.setRenderTarget(rawTarget);renderer.render(rawScene,camera)
+  renderer.setRenderTarget(target);renderer.render(resolveScene,camera)
   renderer.readRenderTargetPixels(target,0,0,panelWidth,panelHeight,pixels)
  }finally{renderer.setRenderTarget(previous)}
  const image=document.createElement('canvas')
