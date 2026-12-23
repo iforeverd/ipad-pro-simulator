@@ -251,9 +251,30 @@ node shot-params.cjs shot.json --set light.int=80 --set light.temp=3200 --out sh
 > 使用 SwiftShader 软件渲染。
 >
 > Linux + NVIDIA GPU：`render-cli.cjs` 会自动检测内核驱动与图形库（`/opt/nvidia-gl` 或系统路径），
-> 以 ANGLE Vulkan 硬件后端渲染。若容器缺少图形库，可把与内核驱动版本匹配的
-> `libnvidia-gl-<版本>` 包（含 `libEGL_nvidia`、`libGLX_nvidia`、`nvidia_icd.json` 等）解压到
-> `/opt/nvidia-gl`（保留 `lib/x86_64-linux-gnu` 与 `share/` 目录结构）即可。
+> 以 ANGLE Vulkan 硬件后端渲染。
+>
+> 若容器只注入了 CUDA 驱动而缺少图形库（如没有 `/usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0`），
+> 可准备与内核驱动版本一致的 `libnvidia-gl-<驱动版本>` 包（Debian/Ubuntu `.deb`），
+> 解压到 `/opt/nvidia-gl` 并保留以下目录结构：
+>
+> ```text
+> /opt/nvidia-gl/lib/x86_64-linux-gnu/libEGL_nvidia.so.*
+> /opt/nvidia-gl/lib/x86_64-linux-gnu/libGLX_nvidia.so.*
+> /opt/nvidia-gl/lib/x86_64-linux-gnu/libnvidia-glcore.so.*
+> /opt/nvidia-gl/lib/x86_64-linux-gnu/libnvidia-eglcore.so.*
+> /opt/nvidia-gl/share/vulkan/icd.d/nvidia_icd.json
+> /opt/nvidia-gl/share/glvnd/egl_vendor.d/10_nvidia.json
+> ```
+>
+> ```sh
+> # 示例：驱动版本 580.178.04（以 /proc/driver/nvidia/version 为准）
+> curl -O http://mirrors.cloud.tencent.com/ubuntu/pool/restricted/n/nvidia-graphics-drivers-580/libnvidia-gl-580_580.178.04-0ubuntu1_amd64.deb
+> dpkg-deb -x libnvidia-gl-580_*.deb /tmp/nvgl
+> cp -a /tmp/nvgl/usr/lib /tmp/nvgl/usr/share /opt/nvidia-gl/
+> ```
+>
+> 验证是否启用硬件渲染：渲染时 `nvidia-smi` 应出现进程且 GPU-Util 大于 0；
+> 无 GPU 或缺少图形库时会自动回退到 SwiftShader 软件渲染。
 
 ## 并行渲染（分段 + 拼接）
 
