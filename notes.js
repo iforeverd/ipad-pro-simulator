@@ -108,12 +108,16 @@ export function status(ctx,now=new Date(),{left=true}={}){
  if(!note.showStatus)return
  ctx.save();ctx.strokeStyle='#fff';ctx.fillStyle='#fff';ctx.lineJoin='round';ctx.lineCap='round'
  const baseline=24.5,cy=18.3
- if(left&&(note.statusTime||note.statusDate)){
+ if(left&&(note.statusTime||note.statusDate||note.caption)){
   const {time,date}=clockParts(now)
   ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.font=statusFont
   let x=29.5
   if(note.statusTime){ctx.fillText(time,x,baseline);x+=ctx.measureText(time).width+14}
-  if(note.statusDate)ctx.fillText(date,x,baseline)
+  if(note.statusDate){ctx.fillText(date,x,baseline);x+=ctx.measureText(date).width}
+  if(note.caption&&!note.quick){
+   ctx.font='500 15px -apple-system,"SF Pro Text","Segoe UI","Microsoft YaHei",sans-serif'
+   ctx.fillText('备忘录',x+12,baseline-0.5)
+  }
  }
  let x=layoutWidth-31.5
  if(note.batteryIcon){batteryGlyph(ctx,x,cy);x-=battery.w+battery.capW+battery.gap+4}
@@ -206,7 +210,6 @@ function draw(now=new Date(),canUndo=false){
  if(note.photo)photo()
  else if(note.quick)quickNote(now)
  else{
- if(note.caption)text('备忘录',30,note.showStatus&&(note.statusTime||note.statusDate)?56:37,24,650,'left')
  localWindow()
  const dx=note.w/note.unit-604,dy=note.h/note.unit-764
 
