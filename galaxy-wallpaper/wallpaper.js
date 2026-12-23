@@ -115,6 +115,13 @@ export function makeGalaxyWallpaper(renderer) {
   return {
     textures: [display.texture, glass.texture],
     get introComplete() { return elapsed >= 3.6 },
+    get elapsed() { return elapsed },
+    seek(seconds, now, frost) {
+      elapsed = seconds
+      crownLit = seconds >= 2.664
+      lastFrame = null
+      update(now, frost, false, 0)
+    },
     update,
   }
 }

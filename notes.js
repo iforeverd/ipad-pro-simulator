@@ -84,8 +84,7 @@ export const darkScene=background()
 function localWindow(){
  c.translate(note.x,note.y);c.scale(note.unit,note.unit)
 }
-function quickNote(){
- const now=new Date()
+function quickNote(now){
  if(note.caption)text(now.toTimeString().slice(0,5)+'   '+now.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'}),30,34,17,600,'left')
  rect(665,1176,270,8,4,'#fffc')
  localWindow()
@@ -126,11 +125,11 @@ function photo(){
  c.imageSmoothingQuality='high';c.drawImage(image,(w-pw)/2,(h-ph)/2,pw,ph)
  c.restore()
 }
-function draw(){
+function draw(now=new Date()){
  c.clearRect(0,0,1600,1200)
  c.save();c.lineCap=c.lineJoin='round'
  if(note.photo)photo()
- else if(note.quick)quickNote()
+ else if(note.quick)quickNote(now)
  else{
  if(note.caption)text('备忘录',30,37,24,650,'left')
  localWindow()

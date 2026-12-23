@@ -57,38 +57,71 @@ function makeWebM(chunks,width,height,fps,codec) {
   return new Blob([...header,...element(V.segment,info,tracks,clusters)],{type:'video/webm'})
 }
 
-export async function createVideoExport({width,height,fps}) {
+export async function createVideoExport({width,height,fps,codec='auto'}) {
   if(!globalThis.VideoEncoder||!globalThis.VideoFrame){
     throw Error('此浏览器不支持逐帧视频编码，请用新版 Chrome 或 Edge。')
   }
-  const settings={width,height,framerate:fps,bitrate:Math.round(width*height*fps*.24)}
+  const settings={width,height,framerate:fps,bitrate:Math.round(width*height*fps*.24),alpha:'discard'}
   let config=null
   const vp9=width*height*fps>=1920*1080*60?'vp09.00.62.08':'vp09.00.41.08'
-  for(const codec of [vp9,'vp8']){
-    const tested=await VideoEncoder.isConfigSupported({...settings,codec})
+  // VP8 is substantially faster than software VP9 up to 1080p, while VP9
+  // scales better for 4K. 'auto' picks by output size; an explicit choice
+  // still falls back to the other codec if the browser rejects it.
+  const order=codec==='vp9'?[vp9,'vp8']:codec==='vp8'?['vp8',vp9]:
+   Math.max(width,height)<=1920?['vp8',vp9]:[vp9,'vp8']
+  for(const candidate of order){
+    const tested=await VideoEncoder.isConfigSupported({...settings,codec:candidate})
     if(tested.supported){config=tested.config;break}
   }
   if(!config)throw Error('此设备无法编码所选大小和帧率。')
 
   const chunks=[]
   let encoderError
+  const capacityWaiters=new Set()
   const encoder=new VideoEncoder({
     output(chunk){
       const bytes=new Uint8Array(chunk.byteLength)
       chunk.copyTo(bytes)
       chunks.push({bytes,timestamp:chunk.timestamp,key:chunk.type==='key'})
     },
-    error(error){encoderError=error},
+    error(error){
+      encoderError=error
+      for(const waiter of capacityWaiters)waiter.reject(error)
+      capacityWaiters.clear()
+    },
   })
   try{encoder.configure(config)}catch(error){encoder.close();throw error}
+  // Do not flush in the middle of an export: flush waits for every queued
+  // frame and drains the encoder's pipelining. Use the dequeue event for
+  // backpressure instead, so the encoder is always kept busy.
+  const supportsDequeue='ondequeue' in encoder
+  encoder.addEventListener('dequeue',()=>{
+    for(const waiter of capacityWaiters){
+      capacityWaiters.delete(waiter)
+      waiter.resolve()
+    }
+  })
+  async function waitForCapacity(){
+    if(!supportsDequeue){
+      await encoder.flush()
+      if(encoderError)throw encoderError
+      return
+    }
+    while(encoder.encodeQueueSize>8){
+      if(encoderError)throw encoderError
+      await new Promise((resolve,reject)=>capacityWaiters.add({resolve,reject}))
+    }
+    if(encoderError)throw encoderError
+  }
   function close(){if(encoder.state!=='closed')encoder.close()}
   return {
+    get codec(){return config.codec},
     async write(canvas,index){
       if(encoderError)throw encoderError
+      await waitForCapacity()
       const timestamp=Math.round(index*1e6/fps)
-      const frame=new VideoFrame(canvas,{timestamp,duration:Math.round((index+1)*1e6/fps)-timestamp})
+      const frame=new VideoFrame(canvas,{timestamp,duration:Math.round((index+1)*1e6/fps)-timestamp,alpha:'discard'})
       try{encoder.encode(frame,{keyFrame:index%(fps*2)===0})}finally{frame.close()}
-      if(encoder.encodeQueueSize>8)await encoder.flush()
     },
     async finish(){
       await encoder.flush()

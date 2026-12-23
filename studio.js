@@ -8,6 +8,7 @@ import {handheldMotion} from './handheld.js'
 import {createVideoExport} from './video-export.js'
 import {makeCameraProcessing} from './camera-processing.js'
 import {videoCrop,videoPan} from './video-framing.js'
+import {readParameters,validateParameters,encodeImage,decodeImage} from './parameter-snapshot.js'
 let notes=true
 import {environment,residue} from './environment.js'
 import {makeCameraPass} from './optics.js'
@@ -74,9 +75,9 @@ function box(x,y,w,h,r,color){c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=c
 function label(s,x,y,size,weight=500,align='center',color='white'){
  c.fillStyle=color;c.textAlign=align;c.font=weight+' '+size+'px "Segoe UI",Arial,"Microsoft YaHei",sans-serif';c.fillText(s,x,y)
 }
-function draw(){
+function draw(date=new Date()){
  c.drawImage(bg.canvas,0,0,W,H)
- let d=new Date()
+ const d=date
  c.shadowColor="#0e123f55";c.shadowBlur=24;label(d.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'}),800,166,37)
  label(d.toTimeString().slice(0,5),800,365,234,600,'center','#e8ecff')
  c.shadowBlur=0;status(c)
@@ -218,6 +219,7 @@ function initialDistance(){
 }
 let referenceDistance=initialDistance(),cameraDistance=referenceDistance
 let referenceFraming=false,exporting=false
+const cliRender=new URLSearchParams(location.search).get('render-cli')==='1'&&location.protocol==='file:'
 let videoX=0,videoY=0
 let mode='rotate',yaw=-.13,pitch=-.035,roll=.083,x=0,y=0,vx=0,vy=0,action='',last,dist,dirty=true,goal=null
 function resize(){
@@ -513,7 +515,7 @@ function styleNote(){
  sizeNote(note.quick?724:604,note.quick?788:764)
  contentMode()
 }
-const tabs=['appearance','camera','light','render','video']
+const tabs=['appearance','camera','light','render','video','snapshot']
 function openTab(tab){
  setNotePanelOpen(false)
  $('preferences').hidden=false
@@ -524,6 +526,7 @@ function openTab(tab){
   $(id).setAttribute('aria-expanded',String(id===tab))
  }
  $('videoCropGuide').hidden=tab!=='video'
+ if(tab==='video')updateVideoRenderSummary()
  previousState=null
 }
 function closePanel(){
@@ -575,7 +578,7 @@ $('defaults').onclick=()=>{
  $('videoRatio').value='3:4';$('videoSize').value='720';$('videoDuration').value='2.6';$('videoFPS').value='24'
  videoX=videoY=0
  updateVideoSpec()
- $('videoRenderer').value='live';$('videoRenderer').onchange();$('videoSamples').value='16'
+ $('videoRenderer').value='live';$('videoRenderer').onchange();$('videoSamples').value='16';$('videoCodec').value='auto'
  $('videoStatus').textContent=''
  $('autoExposure').checked=true;$('autoWhite').checked=true;$('autoScreen').checked=false
  $('screenOutput').value='125';$('lensGlow').value='45';$('shutter').value='60';photoSettings()
@@ -754,8 +757,9 @@ let then=performance.now(),minute=-1,prev=-1,previousSceneState=null
 function frame(now,videoFrame){
  const dt=videoFrame?.dt??Math.min(.05,(now-then)/1000);then=now
  if(playing){elapsed+=dt;if(elapsed>=120){elapsed=0;song=(song+1)%3}}
- let min=Math.floor(Date.now()/60000)
- if(notes){if(dirty||minute!==min){note.draw();minute=min;dirty=false}}else if(dirty||minute!==min||prev!==Math.floor(elapsed*12)){draw();dirty=false;minute=min;prev=Math.floor(elapsed*12)}
+ const date=videoFrame?.date??new Date()
+ let min=Math.floor(date.getTime()/60000)
+ if(notes){if(dirty||minute!==min){note.draw(date);minute=min;dirty=false}}else if(dirty||minute!==min||prev!==Math.floor(elapsed*12)){draw(date);dirty=false;minute=min;prev=Math.floor(elapsed*12)}
  if(goal){let f=1-Math.exp(-dt*8);yaw+=(goal[0]-yaw)*f;pitch+=(goal[1]-pitch)*f;roll+=(goal[2]-roll)*f}
  else if(!action){yaw+=vx*dt;pitch+=vy*dt;vx*=Math.exp(-dt*6);vy*=Math.exp(-dt*6)}
  if(goal&&Math.abs(goal[0]-yaw)+Math.abs(goal[1]-pitch)+Math.abs(goal[2]-roll)<.0002){[yaw,pitch,roll]=goal;goal=null}
@@ -785,7 +789,7 @@ function frame(now,videoFrame){
  const brightnessDelta=brightnessTarget-screenBrightness.value
  screenBrightness.value=Math.abs(brightnessDelta)<.006?brightnessTarget:
   screenBrightness.value+brightnessDelta*-Math.expm1(-dt*3.6)
- sensor.adapt(dt)
+ if(!videoFrame)sensor.adapt(dt)
  const ae=sensor.uniforms.autoGain.value
  const backdropGain='brightness('+2**((ae+(+$('ev').value))/2.2)+')'
  if($('sceneBackdrop').style.filter!==backdropGain)$('sceneBackdrop').style.filter=backdropGain
@@ -819,8 +823,9 @@ function frame(now,videoFrame){
  if(videoFrame){
    if(treeVisible)galaxyWallpaper.update(now,+$('frost').value,true,dt)
    phase.value=-1
-   const meter=sensor.needsMeter(now)?now:null
-   if(!videoFrame.trace||meter!==null)capture(scene,focusDistance,0,1,false,meter)
+   // Export is an offline render: do not stall the GPU between frames with
+   // synchronous exposure readbacks. Keep the exposure reached in preview.
+   if(!videoFrame.trace)capture(scene,focusDistance,0,1,false,null)
    return
  }
  if(showVideoPreview){
@@ -870,6 +875,7 @@ function frame(now,videoFrame){
  previousState=state
 }
 function animate(now){
+ if(cliRender)return
  if(!exporting)frame(now)
  requestAnimationFrame(animate)
 }
@@ -892,8 +898,21 @@ $('referenceShot').onclick=()=>{
 }
 $('videoRenderer').onchange=()=>{
  $('videoSamplesRow').hidden=$('videoRenderer').value!=='trace'
+ updateVideoRenderSummary()
 }
-const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+function updateVideoRenderSummary(){
+ const tracing=$('videoRenderer').value==='trace'
+ const text=tracing
+  ?'继承渲染页的路径深度 '+$('bounces').value+'、'+($('ptFilter').value==='on'?'开启降噪':'关闭降噪')+'、'+($('stage').value==='studio'?'摄影棚':'悬浮环境')+'。每帧采样和输出尺寸在本页设置，内部追踪上限为 480 万像素。'
+  :'沿用渲染页的实时抗锯齿档位。导出单帧支持 MSAA 和最高 2× 超采样，静止预览的多帧累积仅用于预览。'
+ $('videoRenderSummary').textContent=text
+}
+$('videoRenderer').onchange()
+// Export runs as fast as the GPU and encoder allow. A rAF here would cap the
+// export at the display refresh rate even when frames are ready much sooner.
+// A plain task keeps timer-based shader compilation and UI events responsive;
+// scheduler.yield() in a tight loop can starve those lower-priority tasks.
+const yieldTask=()=>new Promise(resolve=>setTimeout(resolve,0))
 function videoDimensions(){
  const [horizontal,vertical]=$('videoRatio').value.split(':').map(Number)
  const scale=+$('videoSize').value/Math.min(horizontal,vertical)
@@ -958,22 +977,130 @@ function updateVideoSpec(){
 }
 for(const id of ['videoRatio','videoSize','videoFPS'])$(id).onchange=updateVideoSpec
 updateVideoSpec()
+
+function makeSnapshot(){
+ const [width,height]=videoDimensions(),fps=+$('videoFPS').value
+ const now=performance.now()
+ return {
+  format:'ipad-studio-parameters',version:1,savedAt:new Date().toISOString(),
+  parameters:readParameters($),
+  scene:{
+   camera:{yaw,pitch,roll,x,y,cameraDistance,referenceDistance,referenceFraming,focusDistance,locked,
+    tracked:tracked?.toArray()??null,mode},
+   note:{...content(),x:note.x,y:note.y},
+   screen:{powered:!!power.value,brightness:screenBrightness.value},
+   player:{px,py,song,elapsed,playing},
+   cameraResponse:{autoGain:sensor.uniforms.autoGain.value,whiteBalance:sensor.uniforms.whiteBalance.value.toArray()},
+   animation:{wallpaperSeconds:galaxyWallpaper?.elapsed??0,handheldSeconds:(finderFrameTime??now)/1000},
+  },
+  output:{width,height,fps,frames:Math.round(fps*+$('videoDuration').value),framing:currentVideoCrop()},
+  images:{outside:encodeImage(outerPhoto),wallpaper:encodeImage(wallPhoto),note:encodeImage(note.image)},
+ }
+}
+
+$('exportSnapshot').onclick=()=>{
+ try{
+  const snapshot=makeSnapshot()
+  const url=URL.createObjectURL(new Blob([JSON.stringify(snapshot,null,2)],{type:'application/json'}))
+  const link=document.createElement('a')
+  link.href=url;link.download='ipad-studio-'+Date.now()+'.json';link.click()
+  setTimeout(()=>URL.revokeObjectURL(url),30000)
+  $('snapshotStatus').textContent='快照已生成。'
+ }catch(error){$('snapshotStatus').textContent='保存失败。'+error.message}
+}
+
+function validateSnapshotState(snapshot){
+ const {camera,note:noteState,screen:screenState,player,cameraResponse}=snapshot.scene??{}
+ const finite=(value,keys)=>keys.every(key=>Number.isFinite(value?.[key]))
+ const vector=value=>Array.isArray(value)&&value.length===3&&value.every(Number.isFinite)
+ if(!finite(camera,['yaw','pitch','roll','x','y','cameraDistance','referenceDistance','focusDistance','locked'])||
+  ['cameraDistance','referenceDistance','focusDistance','locked'].some(id=>camera[id]<=0||camera[id]>100000)||
+  typeof camera.referenceFraming!=='boolean'||!['rotate','move'].includes(camera.mode)||
+  (camera.tracked!==null&&!vector(camera.tracked))||
+  !finite(noteState,['x','y'])||!Object.keys(fields).every(key=>typeof noteState[key]==='string')||
+  !finite(screenState,['brightness'])||typeof screenState.powered!=='boolean'||
+  !finite(player,['px','py','song','elapsed'])||!Number.isInteger(player.song)||player.song<0||player.song>=tracks.length||
+  typeof player.playing!=='boolean'||player.elapsed<0||
+  !finite(snapshot.output?.framing,['x','y'])||
+  !finite(cameraResponse,['autoGain'])||!vector(cameraResponse.whiteBalance)){
+  throw Error('场景状态无效。')
+ }
+}
+
+async function restoreSnapshot(snapshot){
+ if(snapshot?.format!=='ipad-studio-parameters'||snapshot.version!==1)throw Error('快照格式或版本不受支持。')
+ const values=validateParameters($,snapshot.parameters)
+ validateSnapshotState(snapshot)
+ const [outside,wallpaper,photo]=await Promise.all(['outside','wallpaper','note'].map(
+  key=>decodeImage(snapshot.images?.[key],loadPhoto)))
+ if((snapshot.parameters.display.outside==='custom'&&!outside)||
+  (snapshot.parameters.display.wallChoice==='6'&&!wallpaper))throw Error('快照缺少当前使用的图片。')
+ if(exporting)throw Error('请等待视频导出结束。')
+ const {camera,note:noteState,screen:screenState,player,cameraResponse}=snapshot.scene
+ outerPhoto=outside;wallPhoto=wallpaper;note.image=photo
+ backdrops[6]?.forEach(texture=>texture.dispose());delete backdrops[6]
+ $('outside').lastElementChild.disabled=!outside
+ $('wallChoice').querySelector('[value="6"]').disabled=!wallpaper
+ for(const [input,value] of values){
+  if(input.type==='checkbox')input.checked=value
+  else input.value=value
+ }
+ const noteWidth=+$('paperW').value,noteHeight=+$('paperH').value
+ const noteVisible=$('showNoteWindow').checked
+ styleNote()
+ for(const key of Object.keys(fields))note[key]=noteState[key]
+ note.x=Math.max(6,noteState.x);note.y=Math.max(55,noteState.y)
+ sizeNote(noteWidth,noteHeight);setNotesVisible(noteVisible)
+ for(const id of ['brand','caption','showStatus','snowIcon','charge'])$(id).onchange()
+ $('transmit').oninput();$('glassStrength').oninput()
+ $('readF').textContent=$('frost').value+' px'
+ selectBackground(+$('wallChoice').value)
+ outsideChanged();$('envAngle').oninput();nightChanged()
+ power.value=Number(screenState.powered)
+ $('power').classList.toggle('on',!power.value)
+ screenBrightness.value=screenState.brightness
+ aim(false);goal=null;vx=vy=0
+ ;({yaw,pitch,roll,x,y,cameraDistance,referenceDistance,referenceFraming,focusDistance,locked}=camera)
+ tracked=camera.tracked?new T.Vector3().fromArray(camera.tracked):null
+ choose(camera.mode)
+ clearInterval(timer)
+ ;({px,py,song,elapsed}=player)
+ playing=player.playing&&!notes
+ if(playing&&!cliRender)sound()
+ videoX=clamp(snapshot.output.framing.x,-.7,.7);videoY=clamp(snapshot.output.framing.y,-.7,.7)
+ sensor.uniforms.autoGain.value=cameraResponse.autoGain
+ sensor.uniforms.whiteBalance.value.fromArray(cameraResponse.whiteBalance)
+ updateVideoSpec();$('videoRenderer').onchange();updateShakeControls()
+ photoSettings();presetChanged();invalidateTrace()
+}
+
+$('importSnapshot').onclick=()=>$('snapshotFile').click()
+$('snapshotFile').onchange=async()=>{
+ const input=$('snapshotFile'),file=input.files[0]
+ if(!file)return
+ input.value=''
+ $('importSnapshot').disabled=true
+ try{
+  await restoreSnapshot(JSON.parse(await file.text()))
+  $('snapshotStatus').textContent='快照已载入。'
+ }catch(error){$('snapshotStatus').textContent='载入失败。'+error.message}
+ finally{$('importSnapshot').disabled=false}
+}
 let cancelVideo=false
 let videoURL
 $('cancelVideo').onclick=()=>{cancelVideo=true}
 $('videoProgress').addEventListener('cancel',event=>{event.preventDefault();cancelVideo=true})
-$('exportVideo').onclick=async()=>{
- if(exporting)return
+async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock=Date.now()}={}){
+ if(exporting)throw Error('视频导出正在运行。')
  const duration=$('videoDuration')
- if(!duration.reportValidity())return
+ if(!duration.checkValidity())throw Error('视频时长无效。')
  const [width,height]=videoDimensions()
  const fps=+$('videoFPS').value,total=Math.round(fps*+duration.value)
- const framing=currentVideoCrop()
  const trace=$('videoRenderer').value==='trace',samples=+$('videoSamples').value
  const displayStatus=$('videoProgressText')
  const progressBar=$('videoProgressBar')
  const clock=performance.now()
- const firstShakeTime=(finderFrameTime??clock)/1000
+ const firstShakeTime=handheldSeconds??((finderFrameTime??clock)/1000)
  const originalDistance=cameraDistance
  exporting=true;cancelVideo=false;goal=null;vx=vy=0
  previousProjection=null
@@ -984,10 +1111,7 @@ $('exportVideo').onclick=async()=>{
  let encoder
  try{
   if(trace&&!renderer.extensions.has('EXT_color_buffer_float'))throw Error('此设备不支持浮点路径追踪。')
-  encoder=await createVideoExport({width,height,fps})
-  const output=document.createElement('canvas')
-  output.width=width;output.height=height
-  const ctx=output.getContext('2d',{alpha:false})
+  encoder=await createVideoExport({width,height,fps,codec:$('videoCodec').value})
   renderer.setPixelRatio(1);renderer.setSize(width,height,false)
   cam.setViewOffset(framing.fullWidth,framing.fullHeight,framing.left,framing.top,framing.width,framing.height)
   sensor.uniforms.sensorCrop.value.set(
@@ -998,10 +1122,10 @@ $('exportVideo').onclick=async()=>{
   capture.configure(quality,+$('focal').value,+$('aperture').value,+$('focus').value,+$('ev').value,
    Math.floor(width*supersample),Math.floor(height*supersample))
   for(let index=0;index<total&&!cancelVideo;index++){
-   await nextFrame()
+   await yieldTask()
    if(cancelVideo)break
    const time=index/fps
-   frame(clock+time*1000,{trace,time:firstShakeTime+time,dt:index===0?0:1/fps,framing})
+   frame(clock+time*1000,{trace,time:firstShakeTime+time,dt:index===0?0:1/fps,framing,date:new Date(wallClock+time*1000)})
    if(trace){
     startTrace(1)
     let result
@@ -1011,13 +1135,14 @@ $('exportVideo').onclick=async()=>{
      if(result.presented||cancelVideo)break
      if(performance.now()>deadline)throw Error('路径追踪超时，请尝试较低的输出分辨率或实时渲染。')
      displayStatus.textContent='第 '+(index+1)+' / '+total+' 帧 · '+result.count+' / '+samples+' 次采样'
-     await nextFrame()
+     await yieldTask()
     }while(!cancelVideo)
    }
    if(cancelVideo)break
-   ctx.fillStyle='black';ctx.fillRect(0,0,width,height)
-   ctx.drawImage(canvas,0,0)
-   await encoder.write(output,index)
+   // Encode the WebGL canvas directly. The previous path copied every frame
+   // into a 2D canvas before constructing the VideoFrame, adding an avoidable
+   // full-frame copy. alpha:'discard' keeps the final video opaque.
+   await encoder.write(canvas,index)
    progressBar.value=index+1
    displayStatus.textContent='已渲染 '+(index+1)+' / '+total+' 帧'
   }
@@ -1032,9 +1157,11 @@ $('exportVideo').onclick=async()=>{
     download.hidden=false
    }
   }
-  $('videoStatus').textContent=cancelVideo?'已取消导出。':'渲染完成，可以保存视频。'
+  const codecName=encoder.codec.startsWith('vp8')?'VP8':encoder.codec.startsWith('vp09')?'VP9':'当前编码器'
+  $('videoStatus').textContent=cancelVideo?'已取消导出。':'渲染完成（'+codecName+' 编码），可以保存视频。'
  }catch(error){
   $('videoStatus').textContent='导出失败。'+error.message
+  throw error
  }finally{
   encoder?.close()
   $('videoProgress').close()
@@ -1047,6 +1174,39 @@ $('exportVideo').onclick=async()=>{
   openTab('video')
   $('videoStatus').scrollIntoView({block:'nearest'})
  }
+ return {width,height,fps,frames:total,codec:encoder.codec,canceled:cancelVideo}
+}
+$('exportVideo').onclick=()=>{
+ if(!$('videoDuration').reportValidity())return
+ renderVideo().catch(error=>console.error(error))
 }
 
-
+if(cliRender){
+ window.renderStudioSnapshot=async snapshot=>{
+  await restoreSnapshot(snapshot)
+  const {output,scene:state}=snapshot
+  const [width,height]=videoDimensions(),fps=+$('videoFPS').value
+  const crop=output.framing
+  if(output.width!==width||output.height!==height||output.fps!==fps||
+   output.frames!==Math.round(fps*+$('videoDuration').value)||
+   crop.fullWidth!==innerWidth||crop.fullHeight!==innerHeight){
+   throw Error('快照中的输出规格或取景尺寸与参数不一致。')
+  }
+  const framing=videoCrop(crop.fullWidth,crop.fullHeight,width/height,videoX,videoY)
+  if(['left','top','width','height'].some(key=>!Number.isFinite(crop[key])||Math.abs(crop[key]-framing[key])>1e-5)){
+   throw Error('快照中的裁切范围无效。')
+  }
+  const seconds=state.animation?.wallpaperSeconds
+  if(+$('wallChoice').value===galaxyBackground){
+   galaxyWallpaper.seek(Number.isFinite(seconds)&&seconds>=0?seconds:3.6,performance.now(),+$('frost').value)
+  }
+  // Restored scene state must be drawn even though the UI animation loop is disabled.
+  dirty=true
+  const handheldSeconds=state.animation?.handheldSeconds
+  const wallClock=Date.parse(snapshot.savedAt)
+  return renderVideo({framing,
+   handheldSeconds:Number.isFinite(handheldSeconds)&&handheldSeconds>=0?handheldSeconds:0,
+   wallClock:Number.isFinite(wallClock)?wallClock:Date.now(),
+  })
+ }
+}

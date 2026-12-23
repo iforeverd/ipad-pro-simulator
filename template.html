@@ -116,7 +116,14 @@ canvas.aim{cursor:crosshair}
 </aside>
 <aside id="preferences" hidden>
 <nav class="settingsTitle"><b>设置</b><button id="closeSettings" aria-label="关闭设置">✕</button></nav>
-<nav class="tabs"><button id="appearance" aria-expanded="false">显示</button><button id="camera" aria-expanded="false">镜头</button><button id="light" aria-expanded="false">灯光</button><button id="render" aria-expanded="false">渲染</button><button id="video" aria-expanded="false">视频</button></nav>
+<nav class="tabs"><button id="appearance" aria-expanded="false">显示</button><button id="camera" aria-expanded="false">镜头</button><button id="light" aria-expanded="false">灯光</button><button id="render" aria-expanded="false">渲染</button><button id="video" aria-expanded="false">视频</button><button id="snapshot" aria-expanded="false">快照</button></nav>
+<section id="snapshotPanel" class="cameraControls" hidden>
+<nav><b>参数快照</b></nav>
+<p>保存当前构图、镜头、灯光、便签、渲染和视频设置。导入的图片和便签文字会一并写入文件。</p>
+<div class="cameraActions"><button id="exportSnapshot">保存快照</button><button id="importSnapshot">载入快照</button></div>
+<input type="file" id="snapshotFile" accept=".json,application/json" hidden>
+<p id="snapshotStatus" role="status"></p>
+</section>
 <section id="appearancePanel" class="panelControls">
 <h4>机身外背景</h4>
 <div class="choices"><select id="outside" aria-label="机身外背景"><option value="plain">纯黑 / 环境光</option><option value="city">窗外夜景</option><option value="dusk">暮色山峦</option><option value="custom" disabled>本地照片</option></select><button class="pick" id="pickOuter">导入背景</button></div>
@@ -161,12 +168,12 @@ canvas.aim{cursor:crosshair}
 <label>渲染方式<select id="renderMode"><option value="live">实时渲染</option><option value="auto">自动 · 静止后路径追踪</option></select></label>
 <section id="tracing" hidden>
 <p id="traceStatus" role="status"></p>
-<label>路径深度<select id="bounces"><option value="2">2 次交点</option><option value="5" selected>5 次交点</option><option value="9">9 次交点</option><option value="13">13 次交点</option></select></label>
 <label>每像素采样<select id="spp"><option>8</option><option selected>32</option><option>128</option><option>512</option></select></label>
 <label>追踪分辨率<select id="traceScale"><option value=".5">50% · 预览</option><option value=".75">75%</option><option selected value="1">100%（上限 480 万像素）</option></select></label>
-<label>降噪<select id="ptFilter"><option value="on">边缘保留降噪</option><option value="off">原始采样</option></select></label><label>反射环境<select id="stage"><option value="empty">悬浮 · 无额外反光板</option><option value="studio">摄影棚 · 台面与两侧反光板</option></select></label>
-<p>亮屏会向周围发光。暗室中选择摄影棚，能更清楚看到反弹光。静止 0.6 秒后开始追踪。</p>
 </section>
+<p>以下路径追踪设置也用于视频导出。</p>
+<label>路径深度<select id="bounces"><option value="2">2 次交点</option><option value="5" selected>5 次交点</option><option value="9">9 次交点</option><option value="13">13 次交点</option></select></label>
+<label>降噪<select id="ptFilter"><option value="on">边缘保留降噪</option><option value="off">原始采样</option></select></label><label>反射环境<select id="stage"><option value="empty">悬浮 · 无额外反光板</option><option value="studio">摄影棚 · 台面与两侧反光板</option></select></label>
 <label>实时抗锯齿<select id="quality"><option value="0">关闭 · 1×</option><option value="1">均衡 · 多重采样</option><option value="2" selected>高清 · 2× 超采样 + 多重采样</option><option value="3">精细 · 3× 超采样 + 多重采样</option><option value="4">超精细 · 4 帧累积</option><option value="5">摄影 · 16 帧累积</option></select></label>
 <p id="actual"></p><p id="progress"></p>
 </section>
@@ -182,7 +189,9 @@ canvas.aim{cursor:crosshair}
 
 <label>导出渲染器<select id="videoRenderer"><option value="live">实时画质 · 逐帧渲染</option><option value="trace">路径追踪 · 逐帧采样</option></select></label>
 <label id="videoSamplesRow" hidden>每帧采样数<select id="videoSamples"><option>2</option><option>4</option><option>8</option><option selected>16</option><option>32</option></select></label>
-<p>导出黑底 WebM 视频，仅包含场景画面，无音轨。</p>
+<label>视频编码<select id="videoCodec"><option value="auto" selected>自动 · 速度优先</option><option value="vp8">VP8 · 导出更快</option><option value="vp9">VP9 · 压缩率更高</option></select></label>
+<p id="videoRenderSummary"></p>
+<p>导出黑底 WebM 视频，仅包含场景画面，无音轨。自动模式在 1080p 及以下优先使用更快的 VP8，4K 优先使用 VP9。</p>
 <div class="cameraActions"><button id="exportVideo">渲染视频</button><a id="saveVideo" hidden>保存视频</a></div>
 <p id="videoStatus" role="status"></p>
 </section>
@@ -199,4 +208,3 @@ canvas.aim{cursor:crosshair}
 </aside><dialog id="editor"><form method="dialog"><label>便签正文<textarea id="bodyText" autofocus></textarea></label><p id="warning"></p><label>署名<input id="to" maxlength="24"></label><label>祝福语<input id="wish" maxlength="28"></label><nav><button value="cancel" formnovalidate>取消</button><button type="button" id="restore">恢复示例</button><button class="on" value="save">完成</button></nav></form></dialog>
 <dialog id="videoProgress" aria-labelledby="videoProgressTitle"><h3 id="videoProgressTitle">正在渲染视频</h3><progress id="videoProgressBar" value="0"></progress><p id="videoProgressText" role="status"></p><button id="cancelVideo">取消导出</button></dialog>
 <script>/*APP*/</script></html>
-

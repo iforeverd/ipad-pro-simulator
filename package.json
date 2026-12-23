@@ -1,4 +1,8 @@
 {
+  "scripts": {
+    "build": "node build.cjs",
+    "render": "node render-cli.cjs"
+  },
   "dependencies": {
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",
