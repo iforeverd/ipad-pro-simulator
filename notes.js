@@ -1,6 +1,11 @@
 import {paragraphStyle} from './note-storage.js'
 import * as T from 'three'
 import {panelWidth,panelHeight,panelScale,layoutWidth,layoutHeight} from './display.js'
+import {
+ sheetRadius,GLASS_ICON_X,GLASS_ICON_Y,GLASS_ICON_SIZE,GLASS_DOT_DIAMETER,GLASS_DOTS,
+ GLASS_BACK_ICON,GLASS_UNDO_ICON,GLASS_SHARE_ICON,GLASS_MORE_ICON,
+ GLASS_DOCK_CHECK_ICON,GLASS_DOCK_PAPERCLIP_ICON,GLASS_DOCK_MARKUP_ICON,
+} from './note-geometry.js'
 const paper=document.createElement('canvas')
 paper.width=panelWidth;paper.height=panelHeight
 const inkCtx=paper.getContext('2d')
@@ -16,6 +21,8 @@ const contentCtx=contentPaper.getContext('2d')
 contentCtx.scale(panelScale,panelScale)
 const contentTexture=new T.CanvasTexture(contentPaper)
 contentTexture.anisotropy=8;contentTexture.premultiplyAlpha=true
+// Frosted buttons sample this layer's mip chain, so keep it filtered.
+contentTexture.generateMipmaps=true;contentTexture.minFilter=T.LinearMipmapLinearFilter
 const white='#ffffff'
 function rect(x,y,w,h,r,fill){
  c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=fill;c.fill()
@@ -45,6 +52,9 @@ const glyphs={
  compose:[64,[0,0,64,64],[5.3,"M41 9.5H16C7 9.5 2.65 14 2.65 22.5V48C2.65 57 7 61.35 16 61.35H41C50 61.35 54.35 57 54.35 48V22"],"M21.5 42.5L24.1 35.4L53.5 6L58 10.5L28.6 39.9Z M55.3 4.2L58.5 1Q60 -0.5 61.5 1L63 2.5Q64.5 4 63 5.5L59.8 8.7Z"],
  grid:[512,[32,32,448,448],[32,"M68 48H204A20 20 0 0 1 224 68V204A20 20 0 0 1 204 224H68A20 20 0 0 1 48 204V68A20 20 0 0 1 68 48Z"],[32,"M308 48H444A20 20 0 0 1 464 68V204A20 20 0 0 1 444 224H308A20 20 0 0 1 288 204V68A20 20 0 0 1 308 48Z"],[32,"M68 288H204A20 20 0 0 1 224 308V444A20 20 0 0 1 204 464H68A20 20 0 0 1 48 444V308A20 20 0 0 1 68 288Z"],[32,"M308 288H444A20 20 0 0 1 464 308V444A20 20 0 0 1 444 464H308A20 20 0 0 1 288 444V308A20 20 0 0 1 308 288Z"]]
 }
+// The reference's glass-note compose glyph has a heavier stroke (5.2 px at
+// 48 px box, scaled with the sheet); the Ionicons path stays identical.
+glyphs.composeGlass=[64,[0,0,64,64],[6.93,glyphs.compose[2][1]],glyphs.compose[3]]
 // Fit the glyph's visual bounds into the box (x, y, w, h), preserving aspect ratio and centering.
 function glyph(name,x,y,w,h,color=white){
  const [vb,[bx,by,bw,bh],...parts]=glyphs[name]
@@ -58,8 +68,8 @@ function glyph(name,x,y,w,h,color=white){
  }
  c.restore()
 }
-const statusFont='600 17px -apple-system,"SF Pro Text","Segoe UI","Microsoft YaHei",sans-serif'
-const percentFont='400 18px -apple-system,"SF Pro Text","Segoe UI",sans-serif'
+const statusFont='600 16px -apple-system,"SF Pro Text","Segoe UI","Microsoft YaHei",sans-serif'
+const percentFont='400 16px -apple-system,"SF Pro Text","Segoe UI",sans-serif'
 const battery={w:27.5,h:15,capW:3.2,capH:6.4,gap:1.2,stroke:1.45,r:4.5,inset:1.9}
 function clockParts(now){
  let hours,minutes,day
@@ -117,7 +127,7 @@ function snowGlyph(ctx,x,cy){
 export function status(ctx,now=new Date(),{left=true}={}){
  if(!note.showStatus)return
  ctx.save();ctx.strokeStyle='#fff';ctx.fillStyle='#fff';ctx.lineJoin='round';ctx.lineCap='round'
- const baseline=24.5,cy=18.3
+ const baseline=24.1,cy=18.3
  if(left&&(note.statusTime||note.statusDate||note.caption)){
   const {time,date}=clockParts(now)
   ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.font=statusFont
@@ -205,7 +215,7 @@ function drawContent(note){
  const inset=Math.round(width*.056)
  const lineWidth=contentWidth(note)
  c.save()
- c.beginPath();c.roundRect(0,0,width,height,52);c.clip()
+ c.beginPath();c.roundRect(0,0,width,height,sheetRadius(note.quick));c.clip()
  if(!note.bodyStyle&&note.body===sample&&!note.blocks.length){
   const tree=treeLayout(note,width,height)
   note.maxScroll=Math.max(0,tree.bottom-(height-79))
@@ -307,7 +317,7 @@ function drawWindow(note,front){
  // Occlude both lower layers before drawing this window, including empty margins.
  for(const ctx of [inkCtx,contentCtx]){
   ctx.save();localWindowOn(ctx,note)
-  ctx.beginPath();ctx.roundRect(0,0,note.w/note.unit,note.h/note.unit,52)
+  ctx.beginPath();ctx.roundRect(0,0,note.w/note.unit,note.h/note.unit,sheetRadius(note.quick))
   ctx.clip();ctx.clearRect(0,0,note.w/note.unit,note.h/note.unit);ctx.restore()
  }
  c=inkCtx
@@ -317,21 +327,21 @@ function drawWindow(note,front){
  c.save();localWindow(note)
  const dx=note.w/note.unit-604,dy=note.h/note.unit-764
 
- ;['#ff8277','#ffce66','#b4d965'].forEach((color,i)=>rect(39.5+11*i,43.5,7,7,3.5,front?color:'#ffffff50'))
+ ;['#ff8277','#ffce66','#b4d965'].forEach((color,i)=>rect(GLASS_DOTS[i][0]-GLASS_DOT_DIAMETER/2,GLASS_DOTS[i][1]-GLASS_DOT_DIAMETER/2,GLASS_DOT_DIAMETER,GLASS_DOT_DIAMETER,GLASS_DOT_DIAMETER/2,front?color:'#ffffff50'))
 
- glyph('back',126.5,32.5,13,23)
+ glyph('back',...GLASS_BACK_ICON)
  c.save();c.translate(dx,0)
- glyph('undo',386,30.5,30,27,note.canUndo?white:'#ffffff99')
- glyph('share',470.5,28,25,32)
- glyph('more',543,40.5,28,7)
+ glyph('undo',...GLASS_UNDO_ICON,note.canUndo?white:'#ffffff99')
+ glyph('share',...GLASS_SHARE_ICON)
+ glyph('more',...GLASS_MORE_ICON)
 
  // Keep the three tool centers at the midpoints of the capsule thirds.
  c.restore();c.save();c.translate(0,dy)
- glyph('checklist',36,708.5,30,27)
- glyph('paperclip',112.5,708,25,28)
- glyph('markup',185.5,708.5,27,27)
+ glyph('checklist',...GLASS_DOCK_CHECK_ICON)
+ glyph('paperclip',...GLASS_DOCK_PAPERCLIP_ICON)
+ glyph('markup',...GLASS_DOCK_MARKUP_ICON)
  c.translate(dx,0)
- glyph('compose',546.5,705.5,26,26)
+ glyph('composeGlass',GLASS_ICON_X,GLASS_ICON_Y,GLASS_ICON_SIZE,GLASS_ICON_SIZE)
  c.restore();c.restore()
  }
  c.restore()

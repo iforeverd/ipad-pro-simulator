@@ -8,6 +8,7 @@
 // (shadow). The upstream contour-based dark edge is evaluated on each button's
 // circular/capsule perimeter phase instead of the 128-point rectangle contour.
 uniform sampler2D backdrop, frosted, u_noteContent;
+uniform vec2 u_inkSize;
 uniform vec2 keyDir;
 uniform float transmission, strength;
 uniform bool showNote;
@@ -30,6 +31,27 @@ uniform vec2 u_shadowPosition;
 const vec2 sizePx=vec2(1600.,1200.);
 const float PI=3.14159265359;
 const float RING_SCALE=1.41421356;
+// Glass-note geometry, measured from the 904 x 1017 reference and scaled by
+// 604 / 904 into the 604 x 764 layout-point sheet. Mirrored in note-geometry.js.
+const float GLASS_SHEET_RADIUS=44.0973451327;
+const float QUICK_SHEET_RADIUS=52.0;
+const vec2 GLASS_COMPOSE_CENTER=vec2(558.5663716814,718.5663716814);
+const float GLASS_COMPOSE_RADIUS=31.0685840708;
+const float GLASS_GRIP_RADIUS=36.8146017699;
+const float GLASS_GRIP_HALF_WIDTH=3.0734513274;
+const float GLASS_GRIP_A0=0.2286381320;
+const float GLASS_GRIP_A1=1.3473941825;
+const vec2 GLASS_TRAFFIC_CENTER=vec2(59.4646017699,44.7654867257);
+const float GLASS_TRAFFIC_SPAN=12.6946902655;
+const float GLASS_TRAFFIC_RADIUS=16.0353982301;
+const vec2 GLASS_UNDO_CENTER=vec2(399.8827433628,45.0995575221);
+const float GLASS_ROUND_RADIUS=31.0685840708;
+const vec2 GLASS_SHARE_CENTER=vec2(518.9121681416,45.0661504425);
+const float GLASS_SHARE_SPAN=39.5539823009;
+const float GLASS_SHARE_RADIUS=31.3692477876;
+const vec2 GLASS_DOCK_CENTER=vec2(129.0181415929,718.9004424779);
+const float GLASS_DOCK_SPAN=83.4174778761;
+const float GLASS_DOCK_RADIUS=31.2356194690;
 
 float pill(vec2 p,vec2 center,float span,float radius){
  vec2 q=p-center;
@@ -86,25 +108,39 @@ vec3 sheetColor(vec2 p,float d,vec2 normal,float aa,vec3 under){
 vec4 noteInk(vec2 uv){
  return textureLod(u_noteContent,uv,0.);
 }
+// Screen-space interleaved gradient noise: rotates the tap pattern per pixel.
+float noteGrain(vec2 p){
+ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))));
+}
 vec3 noteDispersion(vec2 uv,vec2 offset,float factor,float blurMix,vec3 paper){
  vec2 oR=offset*(1.-(N_R-1.)*factor),oG=offset*(1.-(N_G-1.)*factor),oB=offset*(1.-(N_B-1.)*factor);
-
  vec4 r=noteInk(uv+oR),g=noteInk(uv+oG),b=noteInk(uv+oB);
  vec3 sharp=vec3(r.r,g.g,b.b)+paper*(1.-vec3(r.a,g.a,b.a));
  float radius=u_blurRadius;
  if(radius<.05||blurMix<.001)return sharp;
+ // Gaussian importance sampling: tap i stands for the ring area 2*PI*sigma^2 /
+ // (TAPS*(1-u)), so every tap carries the same weight and the kernel core is
+ // covered as densely as its tail. Each tap reads the mip level whose texel
+ // matches the area it represents, which pre-filters the tap and removes the
+ // sharp duplicates a point-sampled kernel leaves behind.
+ const int TAPS=24;
  float sigma=max(radius/3.,.35);
+ float texelsPerUnit=u_inkSize.x/sizePx.x;
  vec2 stepUV=vec2(uiScale/sizePx.x,-uiScale/sizePx.y);
- vec3 sumRGB=vec3(0.),sumA=vec3(0.);float wsum=0.;
- for(int i=0;i<16;i++){
-  float f=(float(i)+.5)/16.;
-  float rr=sqrt(f)*radius*1.3,a=float(i)*2.39996323;
+ // Per-pixel rotation turns the residual sampling error into fine grain.
+ float spin=noteGrain(gl_FragCoord.xy)*2.*PI;
+ vec3 sumRGB=vec3(0.),sumA=vec3(0.);
+ for(int i=0;i<TAPS;i++){
+  float u=(float(i)+.5)/float(TAPS);
+  float rr=sigma*sqrt(-2.*log(1.-u));
+  float a=float(i)*2.39996323+spin;
   vec2 d=vec2(cos(a),sin(a))*rr*stepUV;
-  float w=exp(-.5*(rr*rr)/(sigma*sigma));
-  vec4 ir=noteInk(uv+oR+d),ig=noteInk(uv+oG+d),ib=noteInk(uv+oB+d);
-  sumRGB+=vec3(ir.r,ig.g,ib.b)*w;sumA+=vec3(ir.a,ig.a,ib.a)*w;wsum+=w;
+  float spacing=sigma*sqrt(2.*PI/(float(TAPS)*(1.-u)));
+  float lod=clamp(log2(max(spacing*texelsPerUnit,1.)),0.,9.);
+  vec4 ir=textureLod(u_noteContent,uv+oR+d,lod),ig=textureLod(u_noteContent,uv+oG+d,lod),ib=textureLod(u_noteContent,uv+oB+d,lod);
+  sumRGB+=vec3(ir.r,ig.g,ib.b);sumA+=vec3(ir.a,ig.a,ib.a);
  }
- vec3 blurred=sumRGB/wsum+paper*(1.-sumA/wsum);
+ vec3 blurred=sumRGB/float(TAPS)+paper*(1.-sumA/float(TAPS));
  return mix(sharp,blurred,blurMix);
 }
 
@@ -258,7 +294,7 @@ vec3 composeNoteBackdrop(){
  vec2 pixel=vec2(st.x,1.-st.y)*sizePx;
  float footprint=max(fwidth(pixel.x),fwidth(pixel.y));
  vec2 p=vec2(0.),halfBox=vec2(0.);
- float nearest=1e6;
+ float nearest=1e6,sheetR=QUICK_SHEET_RADIUS;
  uiScale=1.;
  quick=false;frontWindow=false;
  // Resolve the visible sheet once. The canvas layers have the same stacking order.
@@ -270,10 +306,11 @@ vec3 composeNoteBackdrop(){
   vec2 outside=abs(local-.5*dims)-.5*dims;
   if(max(outside.x,outside.y)>65.)continue;
   vec2 halfSize=.5*dims;
-  float dist=continuousRoundedRectSDF(local-halfSize,halfSize,52.);
+  float candidateR=isQuick?QUICK_SHEET_RADIUS:GLASS_SHEET_RADIUS;
+  float dist=continuousRoundedRectSDF(local-halfSize,halfSize,candidateR);
   if(dist<=0. || dist<nearest){
    frontWindow=i==noteCount-1;
-   nearest=dist;uiScale=1.;quick=isQuick;p=local;halfBox=halfSize;
+   nearest=dist;uiScale=1.;quick=isQuick;p=local;halfBox=halfSize;sheetR=candidateR;
   }
  }
  vec3 rgb=texture2D(backdrop,st).rgb;
@@ -286,9 +323,10 @@ vec3 composeNoteBackdrop(){
  float baseW=quick?724.:604., baseH=quick?788.:764.;
  vec2 edge=vec2(2.*halfBox.x-baseW,2.*halfBox.y-baseH);
  vec2 rightShift=vec2(edge.x,0.), bottomShift=vec2(0.,edge.y);
+ vec2 composeCenter=(quick?vec2(669.,732.):GLASS_COMPOSE_CENTER)+edge;
  // Normal reconstruction in local coordinates keeps the optical thickness
  // stable under perspective, even on a nearly edge-on display.
- vec2 corner=q-clamp(q,52.-halfBox,halfBox-52.);
+ vec2 corner=q-clamp(q,sheetR-halfBox,halfBox-sheetR);
  vec2 n=corner/max(length(corner),.001);
  float aa=max(.48,.6*footprint/uiScale),at=max(.48,.75*footprint/uiScale);
  if(paperD<65.)rgb=sheetColor(p,paperD,n,aa,rgb);
@@ -299,20 +337,28 @@ vec3 composeNoteBackdrop(){
  if(quick){
   rgb=buttonPart(p,sheet,rgb,vec2(52.,56.),19.,22.,at,shadowBand,0.);
   rgb=buttonPart(p,sheet,rgb,vec2(597.,56.)+rightShift,73.,29.,at,shadowBand,0.);
-  rgb=buttonPart(p,sheet,rgb,vec2(669.,732.)+edge,0.,27.,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,composeCenter,0.,27.,at,shadowBand,0.);
  }else{
-  rgb=buttonPart(p,sheet,rgb,vec2(54.,47.),13.,15.5,at,shadowBand,.62);
-  rgb=buttonPart(p,sheet,rgb,vec2(133.,44.),0.,30.,at,shadowBand,0.);
-  rgb=buttonPart(p,sheet,rgb,vec2(520.,44.)+rightShift,39.,30.,at,shadowBand,0.);
-  rgb=buttonPart(p,sheet,rgb,vec2(401.,44.)+rightShift,0.,30.,at,shadowBand,0.);
-  rgb=buttonPart(p,sheet,rgb,vec2(125.,722.)+bottomShift,81.,30.,at,shadowBand,0.);
-  rgb=buttonPart(p,sheet,rgb,vec2(559.,719.)+edge,0.,30.,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,GLASS_TRAFFIC_CENTER,GLASS_TRAFFIC_SPAN,GLASS_TRAFFIC_RADIUS,at,shadowBand,.62);
+  rgb=buttonPart(p,sheet,rgb,vec2(133.,44.75),0.,GLASS_ROUND_RADIUS,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,GLASS_SHARE_CENTER+rightShift,GLASS_SHARE_SPAN,GLASS_SHARE_RADIUS,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,GLASS_UNDO_CENTER+rightShift,0.,GLASS_ROUND_RADIUS,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,GLASS_DOCK_CENTER+bottomShift,GLASS_DOCK_SPAN,GLASS_DOCK_RADIUS,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,composeCenter,0.,GLASS_COMPOSE_RADIUS,at,shadowBand,0.);
  }
- // Resize grip on the front sheet: analytic arc concentric with the 52pt corner,
- // shaded in screen space so it stays crisp under zoom and perspective.
+ // Glass notes use the measured white arc, concentric with the compose button.
+ // Quick notes keep their original outer-corner grip.
  if(frontWindow){
-  const float gripR=45.0, gripHW=2.2, gripA0=0.29670597, gripA1=1.27409035;
-  vec2 pass=q-(halfBox-vec2(52.));
+  float gripR,gripHW,gripA0,gripA1;
+  vec2 gripCenter;
+  if(quick){
+   gripR=45.0;gripHW=2.2;gripA0=0.29670597;gripA1=1.27409035;
+   gripCenter=halfBox-vec2(52.);
+  }else{
+   gripR=GLASS_GRIP_RADIUS;gripHW=GLASS_GRIP_HALF_WIDTH;gripA0=GLASS_GRIP_A0;gripA1=GLASS_GRIP_A1;
+   gripCenter=composeCenter-halfBox;
+  }
+  vec2 pass=q-gripCenter;
   float radius=length(pass), ang=atan(pass.y,pass.x);
   float snapped=clamp(ang,gripA0,gripA1);
   float d=abs(radius-gripR);

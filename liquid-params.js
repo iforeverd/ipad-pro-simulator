@@ -1,10 +1,12 @@
 // Parameter set ported 1:1 from iyinchao/liquid-glass-studio (MIT, Charles Yin).
 // 7635cc9ea0eb6507d68e6e7e2129d124a91d40f8
 // src/Controls.tsx / src/utils/languages.ts (zh-CN) / src/App.tsx uniform mapping.
-// Ranges, steps and default values follow the upstream controls exactly.
+// Ranges and steps follow the upstream controls; local defaults set tintAlpha
+// and frost to 5% / 5 px for this project's glass look.
 // Only the note's buttons are liquid glass, so the upstream shape/dynamics
 // folders (width, height, radius, smoothing, merge, spring) are not exposed:
-// the note sheet keeps its own fixed 52 pt corners and dark glass look.
+// the glass note sheet keeps its own measured 44.10 pt corners and dark glass look
+// (quick notes retain their separate 52 pt style); see note-geometry.js.
 
 export const GLASS_GROUPS=[
  {title:'玻璃材质',items:[
@@ -13,8 +15,8 @@ export const GLASS_GROUPS=[
   {id:'refFactor',label:'折射系数',unit:'',min:1,max:4,step:.01,value:1.4,uniform:'u_refFactor'},
   {id:'refDispersion',label:'色散增益',unit:'',min:0,max:50,step:.01,value:7,uniform:'u_refDispersion'},
   {id:'tintColor',label:'色调',kind:'color',value:'#ffffff'},
-  {id:'tintAlpha',label:'染色不透明度',unit:'%',min:0,max:100,step:1,value:0},
-  {id:'frost',label:'模糊半径',unit:' px',min:0,max:200,step:1,value:0,uniform:'u_blurRadius',out:'readF'},
+  {id:'tintAlpha',label:'染色不透明度',unit:'%',min:0,max:100,step:1,value:5},
+  {id:'frost',label:'模糊半径',unit:' px',min:0,max:200,step:1,value:5,uniform:'u_blurRadius',out:'readF'},
   {id:'blurEdge',label:'模糊边缘',kind:'check',value:true,uniform:'u_blurEdge'},
  ]},
  {title:'光照',items:[

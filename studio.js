@@ -2,6 +2,7 @@ import {makeTrace} from './trace.js'
 import core from './liquid/core.glsl'
 import composite from './liquid/composite.glsl'
 import noteLayer,{status,darkScene} from './notes.js'
+import {sheetRadius,GLASS_COMPOSE_INSET,GLASS_COMPOSE_RADIUS,GLASS_NOTE_WIDTH,GLASS_NOTE_HEIGHT} from './note-geometry.js'
 import {landscape,loadPhoto} from './scenes.js'
 import {makeGalaxyWallpaper} from './galaxy-wallpaper/wallpaper.js'
 import {handheldMotion} from './handheld.js'
@@ -164,7 +165,7 @@ for(const p of GLASS_PARAMS){
 }
 const liquid={noteCount:{value:1},noteRects:{value:Array.from({length:maxWindows},()=>new T.Vector4())},
  keyDir:{value:new T.Vector2()},transmission:{value:.06},strength:{value:.68},
- showNote:{value:true},backdrop:{value:null},frosted:{value:null},u_noteContent:{value:noteLayer.contentTexture},
+ showNote:{value:true},backdrop:{value:null},frosted:{value:null},u_noteContent:{value:noteLayer.contentTexture},u_inkSize:{value:new T.Vector2(panelWidth,panelHeight)},
  u_tint:{value:new T.Vector4(1,1,1,0)},u_shadowPosition:{value:new T.Vector2(0,10)},...glassUniforms}
 function syncGlassColor(){
  const hex=glassInput('tintColor').value
@@ -521,7 +522,7 @@ canvas.ondblclick=e=>{
 function windowAt(p){
  if(!notes||!power.value||!p)return
  return windows.findLast(win=>{
-  const r=52*win.unit
+  const r=sheetRadius(win.quick)*win.unit
   const dx=Math.max(0,Math.abs(p[0]-win.x-win.w/2)-win.w/2+r)
   const dy=Math.max(0,Math.abs(p[1]-win.y-win.h/2)-win.h/2+r)
   return dx*dx+dy*dy<=r*r
@@ -588,10 +589,13 @@ canvas.onpointerdown=e=>{
   if(target!==note)focusWindow(target)
   let a=p[0]-note.x,b=p[1]-note.y
   const rx=note.w-a,ry=note.h-b
-  if(rx<48&&ry<48&&(note.quick||Math.hypot(rx-45,ry-45)>30)){action='resize';last=[note.w-a,note.h-b];return}
   // Controls keep a fixed layout-point size at every window size. The right
   // and bottom groups follow the opposite edge, as in notes.js/composite.glsl.
-  const baseW=note.quick?724:604,baseH=note.quick?788:764
+  const baseW=note.quick?724:GLASS_NOTE_WIDTH,baseH=note.quick?788:GLASS_NOTE_HEIGHT
+  const cornerHit=note.quick
+   ?rx<48&&ry<48
+   :rx<sheetRadius(false)+4&&ry<sheetRadius(false)+4&&Math.hypot(rx-GLASS_COMPOSE_INSET,ry-GLASS_COMPOSE_INSET)>GLASS_COMPOSE_RADIUS
+  if(cornerHit){action='resize';last=[note.w-a,note.h-b];return}
   const ar=a-(note.w-baseW),br=b-(note.h-baseH)
   const top=b<90,bottom=br>baseH-79
   if(top&&(note.quick?a<120:a<201)){closeWindow();action=''}
@@ -988,7 +992,7 @@ function sizeNote(w,h){
 $('paperW').oninput=$('paperH').oninput=()=>sizeNote(+$('paperW').value,+$('paperH').value)
 function styleNote(){
  note.quick=$('styleSelect').value==='quick'
- sizeNote(note.quick?724:604,note.quick?788:764)
+ sizeNote(note.quick?724:GLASS_NOTE_WIDTH,note.quick?788:GLASS_NOTE_HEIGHT)
 }
 const tabs=['appearance','camera','light','render','video','snapshot']
 function openTab(tab){
