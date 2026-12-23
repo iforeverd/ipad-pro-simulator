@@ -6,6 +6,7 @@ import {
  GLASS_BACK_ICON,GLASS_UNDO_ICON,GLASS_SHARE_ICON,GLASS_MORE_ICON,
  GLASS_DOCK_CHECK_ICON,GLASS_DOCK_PAPERCLIP_ICON,GLASS_DOCK_MARKUP_ICON,
 } from './note-geometry.js'
+import {drawWifi,drawBattery} from './assets/ios-status/ios-status-glyphs.js'
 const paper=document.createElement('canvas')
 paper.width=panelWidth;paper.height=panelHeight
 const inkCtx=paper.getContext('2d')
@@ -70,7 +71,9 @@ function glyph(name,x,y,w,h,color=white){
 }
 const statusFont='600 16px -apple-system,"SF Pro Text","Segoe UI","Microsoft YaHei",sans-serif'
 const percentFont='400 16px -apple-system,"SF Pro Text","Segoe UI",sans-serif'
-const battery={w:27.5,h:15,capW:3.2,capH:6.4,gap:1.2,stroke:1.45,r:4.5,inset:1.9}
+// iOS 27 status glyphs (assets/ios-status): vector Wi-Fi and battery pill with font-outline digits.
+// Assets are measured at 45-unit battery height; the status bar battery is 15 px high → scale 1/3.
+const statusIcon={scale:15/45,wifiW:58.32,wifiH:43,batteryW:94.3,batteryH:45}
 function clockParts(now){
  let hours,minutes,day
  if(note.statusFollow){
@@ -86,37 +89,17 @@ function clockParts(now){
   date:(day.getMonth()+1)+'月'+day.getDate()+'日周'+'日一二三四五六'[day.getDay()],
  }
 }
-// iPadOS status bar glyphs, drawn from geometry to match the system icons (SF Symbols are proprietary and not embedded).
+// Status bar glyphs: same vector geometry as assets/ios-status (no SF Symbols embedded).
 function wifiGlyph(ctx,xRight,cy){
- const cx=xRight-8.45,base=cy+4.65
- ctx.save();ctx.lineWidth=1.75;ctx.lineCap=ctx.lineJoin='round'
- for(const r of [10.05,6.7,3.3]){ctx.beginPath();ctx.arc(cx,base,r,Math.PI*1.261,Math.PI*1.739);ctx.stroke()}
- ctx.beginPath();ctx.arc(cx,base-1.15,1.4,0,Math.PI*2);ctx.fill()
- ctx.restore()
+ const s=statusIcon.scale
+ drawWifi(ctx,{x:xRight-statusIcon.wifiW*s,y:cy-statusIcon.wifiH*s/2,scale:s})
 }
 function batteryGlyph(ctx,xRight,cy){
- const {w,h,capW,capH,gap,stroke,r,inset}=battery
- const x=xRight-w-capW-gap,y=cy-h/2
- ctx.save()
- // cap
- ctx.fillStyle='#ffffff6e';ctx.beginPath();ctx.roundRect(x+w+gap,cy-capH/2,capW,capH,1.5);ctx.fill()
- // outline
- ctx.strokeStyle='#ffffff80';ctx.lineWidth=stroke
- ctx.beginPath();ctx.roundRect(x+stroke/2,y+stroke/2,w-stroke,h-stroke,r-stroke/2);ctx.stroke()
- // fill
- const level=Math.min(100,Math.max(0,+note.batteryLevel||0))/100
- if(level>0){
-  const ix=x+inset,iy=y+inset,iw=w-inset*2,ih=h-inset*2,fw=iw*level
-  ctx.fillStyle=note.charge?'#34c759':'#ffffff'
-  ctx.beginPath();ctx.roundRect(ix,iy,fw,ih,Math.min(3,ih/2,fw/2));ctx.fill()
- }
- // charging bolt
- if(note.charge){
-  ctx.save();ctx.translate(x+w/2,cy);ctx.fillStyle='#fff'
-  ctx.fill(new Path2D('M1.8 -5.3 -2.7 .4H-.4L-1.4 5.3 3 -.9H.6Z'))
-  ctx.restore()
- }
- ctx.restore()
+ const s=statusIcon.scale
+ drawBattery(ctx,{
+  x:xRight-statusIcon.batteryW*s,y:cy-statusIcon.batteryH*s/2,scale:s,
+  level:+note.batteryLevel||0,charging:!!note.charge,digits:!!note.batteryPercent,
+ })
 }
 function snowGlyph(ctx,x,cy){
  ctx.save();ctx.translate(x,cy);ctx.lineWidth=1.85
@@ -140,13 +123,13 @@ export function status(ctx,now=new Date(),{left=true}={}){
   }
  }
  let x=layoutWidth-31.5
- if(note.batteryIcon){batteryGlyph(ctx,x,cy);x-=battery.w+battery.capW+battery.gap+4}
- if(note.batteryPercent){
+ if(note.batteryIcon){batteryGlyph(ctx,x,cy);x-=statusIcon.batteryW*statusIcon.scale+4}
+ if(note.batteryPercent&&!note.batteryIcon){
   ctx.textAlign='right';ctx.textBaseline='alphabetic';ctx.font=percentFont
   const pct=Math.round(Math.min(100,Math.max(0,+note.batteryLevel||0)))+'%'
   ctx.fillText(pct,x,baseline);x-=ctx.measureText(pct).width+5
  }
- if(note.wifiIcon){wifiGlyph(ctx,x,cy);x-=17+10}
+ if(note.wifiIcon){wifiGlyph(ctx,x,cy);x-=statusIcon.wifiW*statusIcon.scale+10}
  if(note.snowIcon)snowGlyph(ctx,x-9.7,cy)
  ctx.restore()
 }
