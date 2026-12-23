@@ -6,7 +6,7 @@ import {landscape,loadPhoto} from './scenes.js'
 import {makeGalaxyWallpaper} from './galaxy-wallpaper/wallpaper.js'
 import {handheldMotion} from './handheld.js'
 import {createVideoExport} from './video-export.js'
-import {makeCameraProcessing} from './camera-processing.js'
+import {makeCameraProcessing,cameraResponse} from './camera-processing.js'
 import {videoCrop,videoPan} from './video-framing.js'
 import {readParameters,validateParameters,encodeImage,decodeImage} from './parameter-snapshot.js'
 let notes=true
@@ -1227,16 +1227,23 @@ function sceneScreenshot(){
 let screenCapture
 function screenScreenshot(){
  screenCapture??=(()=>{
+  // Use the real screen material's full finish pass, not just its emission.
+  // Glass rims, refracted controls and reflections live in finish.glsl.
   const material=new T.ShaderMaterial({
-   uniforms:{...liquid,wall:{value:null},night,power},
-   vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
-   fragmentShader:`varying vec2 st;uniform sampler2D wall;uniform float night,power;
+   uniforms:{...screen.material.uniforms,...sensor.uniforms,wall:{value:null},tone,exposure:{value:0}},
+   defines:{MODE:2},
+   vertexShader:`centroid varying vec3 localPos;centroid varying vec3 n,v;centroid varying vec2 st;
+void main(){
+ st=uv;localPos=vec3((uv.x-.5)*${activeWidthMm*mm},(uv.y-.5)*${activeHeightMm*mm},0.);
+ n=vec3(0.,0.,1.);v=vec3(0.,0.,1.);gl_Position=vec4(position.xy,0.,1.);
+}`,
+   fragmentShader:`centroid varying vec3 n,v;centroid varying vec2 st;uniform sampler2D wall;
+uniform float power,tone,exposure;
+${cameraResponse}
 ${core}
 ${composite}
-void main(){
- vec4 layer=texture2D(wall,st);
- vec3 radiance=screenRadiance(layer)*exp2(night*vec3(0.,-.39,-1.08));
- gl_FragColor=vec4(power*clamp(radiance,0.,1.),1.);
+${finish}
+gl_FragColor=vec4(photoResponse(col,exposure,tone,0.),1.);
 }`,
    depthTest:false,depthWrite:false,
   })
@@ -1247,6 +1254,7 @@ void main(){
  })()
  const {material,scene,camera,target,pixels}=screenCapture
  material.uniforms.wall.value=notes?note.texture:tex
+ material.uniforms.exposure.value=+$('ev').value
  const previous=renderer.getRenderTarget()
  try{
   renderer.setRenderTarget(target);renderer.render(scene,camera)
