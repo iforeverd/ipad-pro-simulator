@@ -5,6 +5,7 @@ const path = require('node:path')
 const {pathToFileURL} = require('node:url')
 const {parseArgs} = require('node:util')
 const {chromium} = require('playwright-core')
+const {makeLivePhoto} = require('./livephoto.cjs')
 
 const usage = `用法
   node render-cli.cjs <快照.json> --out <目录> [选项]
@@ -15,6 +16,11 @@ const usage = `用法
   --range <起始-结束>    只渲染该帧区间（0 起，不含结束），用于分段并行
   --browser <可执行文件> 使用指定的 Chrome 或 Chromium
   --software             使用 SwiftShader 软件 WebGL
+  --live                 视频保存后自动生成 iOS 实况照片资源对
+                         （<输出目录>/<文件名>-live/<文件名>.jpg + .mov）
+  --live-duration <秒>   实况取用片段时长，默认 3 秒
+  --live-start <秒>      实况片段在视频中的起点，默认居中
+  --live-still <秒>      封面帧在视频中的绝对时间，默认取片段中点
   --help                 显示帮助
 `
 
@@ -108,7 +114,27 @@ async function render(input,options) {
    if(error.code==='EEXIST')throw outputExists(output)
    throw error
   }
-  console.error(`${result.width} × ${result.height} · ${result.fps} fps · ${result.frames} 帧 · ${result.codec}`)
+   console.error(`${result.width} × ${result.height} · ${result.fps} fps · ${result.frames} 帧 · ${result.codec}`)
+  if(options.live){
+   const number=(name,value)=>{
+    if(value===undefined)return undefined
+    const parsed=Number(value)
+    if(!Number.isFinite(parsed))throw Error(`--live-${name} 需要数字。`)
+    return parsed
+   }
+   const duration=number('duration',options['live-duration'])
+   if(duration!==undefined&&!(duration>0))throw Error('--live-duration 必须大于 0。')
+   console.error('正在生成 iOS 实况照片（JPEG + MOV）…')
+   const base=path.parse(output).name
+   const live=makeLivePhoto(output,{
+    out:path.join(directory,base+'-live'),name:base,duration,
+    start:number('start',options['live-start']),stillTime:number('still',options['live-still']),
+    onProgress:message=>console.error('· '+message),
+   })
+   console.error(`实况照片已生成：${live.photo} + ${live.video}`)
+   console.error(`iPhone 无 Mac 导入包：${live.pvtZip}`)
+   console.error(`实况标识：${live.identifier} · 封面时间 ${live.coverTime.toFixed(3)} 秒`)
+  }
   console.log(output)
  }finally{
   clearInterval(progress)
@@ -123,7 +149,8 @@ async function render(input,options) {
 async function main(){
  const {values,positionals}=parseArgs({
   allowPositionals:true,
-  options:{out:{type:'string'},name:{type:'string'},format:{type:'string'},range:{type:'string'},browser:{type:'string'},software:{type:'boolean'},help:{type:'boolean'}},
+  options:{out:{type:'string'},name:{type:'string'},format:{type:'string'},range:{type:'string'},browser:{type:'string'},software:{type:'boolean'},help:{type:'boolean'},
+   live:{type:'boolean'},'live-duration':{type:'string'},'live-start':{type:'string'},'live-still':{type:'string'}},
  })
  if(values.help){console.log(usage);return}
  if(positionals.length!==1||!values.out)throw Error(usage)

@@ -1,7 +1,11 @@
 {
   "scripts": {
     "build": "node build.cjs",
-    "render": "node render-cli.cjs"
+    "render": "node render-cli.cjs",
+    "live": "node livephoto.cjs",
+    "live:watch": "node live-watch.cjs",
+    "live:serve": "node live-serve.cjs",
+    "test:live": "node livephoto-test.cjs"
   },
   "dependencies": {
     "esbuild": "^0.28.2",

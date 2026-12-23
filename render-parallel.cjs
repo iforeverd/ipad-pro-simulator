@@ -5,6 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const {mkdir, mkdtemp, readFile, rm, lstat, writeFile} = require('node:fs/promises')
 const {mergeWebmParts} = require('./webm-merge.cjs')
+const {makeLivePhoto} = require('./livephoto.cjs')
 
 const usage = `用法
   node render-parallel.cjs <快照.json> [选项]
@@ -17,6 +18,10 @@ const usage = `用法
   --software          使用 SwiftShader 软件 WebGL（传给 render-cli）
   --browser <可执行文件> 使用指定的 Chrome 或 Chromium（传给 render-cli）
   --keep              保留分段文件与临时目录
+  --live              成片写入后自动生成 iOS 实况照片资源对
+  --live-duration <秒> 实况取用片段时长，默认 3 秒
+  --live-start <秒>    实况片段起点，默认居中
+  --live-still <秒>    封面帧在视频中的绝对时间
   --help              显示帮助
 `
 
@@ -30,11 +35,11 @@ function parse(argv) {
       continue
     }
     const key = arg.slice(2)
-    if (['keep', 'software', 'help'].includes(key)) {
+    if (['keep', 'software', 'help', 'live'].includes(key)) {
       options[key] = true
       continue
     }
-    if (!['out', 'name', 'jobs', 'browser', 'format'].includes(key)) throw Error('未知选项：' + arg)
+    if (!['out', 'name', 'jobs', 'browser', 'format', 'live-duration', 'live-start', 'live-still'].includes(key)) throw Error('未知选项：' + arg)
     const value = argv[++i]
     if (value === undefined) throw Error('缺少选项值：' + arg)
     options[key] = value
@@ -166,6 +171,24 @@ async function main() {
       throw error
     }
     console.error(`${snapshot.output.width} × ${snapshot.output.height} · ${fps} fps · ${frames} 帧 · ${format} · ${jobs > 1 ? jobs + ' 路并行' : '单进程'}`)
+    if (options.live) {
+      const number = (name, text) => {
+        if (text === undefined) return undefined
+        const value = Number(text)
+        if (!Number.isFinite(value)) throw Error(`--live-${name} 需要数字。`)
+        return value
+      }
+      const base = path.parse(output).name
+      const live = makeLivePhoto(output, {
+        out: path.join(outDir, base + '-live'), name: base,
+        duration: number('duration', options['live-duration']),
+        start: number('start', options['live-start']),
+        stillTime: number('still', options['live-still']),
+        onProgress: message => console.error('· ' + message),
+      })
+      console.error(`实况照片已生成：${live.photo} + ${live.video}`)
+      console.error(`iPhone 无 Mac 导入包：${live.pvtZip}`)
+    }
     console.log(output)
   } catch (error) {
     clearInterval(timer)

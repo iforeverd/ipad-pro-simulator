@@ -13,6 +13,11 @@ npm run render -- ./shot.json --out ./videos
 
 成功后会生成 `./videos/shot.webm`。进度和编码信息写到标准错误，最终文件的绝对路径写到标准输出。发生错误时退出码为非零。已有文件会保留，可以用 `--name` 指定其他文件名。
 
+加 `--live` 会在视频保存后自动生成 iOS 实况照片资源对（同目录的 `<文件名>-live/` 下：
+JPEG + MOV + `manifest.json` + 供 iPhone「文件」App 导入的 `.pvt.zip`）。`--live-duration`、`--live-start`、`--live-still`
+控制片段与封面帧；H.264 MP4 配合 `--format mp4 --live` 不需要二次转码。此步骤需要
+PATH 中的 `ffmpeg` / `ffprobe`，格式与导入说明见 README 的「实况照片（iOS Live Photo）」。
+
 ## 浏览器和 GPU
 
 如果服务器已安装 Chrome 或 Chromium，可以通过 `--browser` 指定可执行文件。
