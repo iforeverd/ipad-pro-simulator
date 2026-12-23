@@ -207,10 +207,16 @@ function drawContent(note){
  c.save()
  c.beginPath();c.roundRect(0,0,width,height,52);c.clip()
  if(!note.bodyStyle&&note.body===sample&&!note.blocks.length){
-  note.maxScroll=note.scroll=0
-  c.translate((width-604)/2,Math.max(0,(height-764)/2)-(note.quick?50:0))
-  drawTree(note)
+  const tree=treeLayout(note,width,height)
+  note.maxScroll=Math.max(0,tree.bottom-(height-79))
+  note.scroll=Math.max(0,Math.min(note.scroll,note.maxScroll))
+  c.translate(0,-note.scroll)
+  drawTree(note,tree)
   c.restore()
+  if(note.maxScroll&&note.scrolling){
+   const track=height-contentTop-79,thumb=Math.max(24,track*track/tree.bottom)
+   rect(width-10,contentTop+note.scroll/note.maxScroll*(track-thumb),4,thumb,2,'#ffffff70')
+  }
   return
  }
 
@@ -335,16 +341,35 @@ function drawWindow(note,front){
  c.save();c.lineCap=c.lineJoin='round';localWindow(note);drawContent(note);c.restore()
  c=inkCtx
 }
-function drawTree(note){
- c.save();c.translate(302,137)
+// The sample tree keeps fixed type size at every window size: its block stays
+// centred at the base width and wraps/scrolls when the sheet gets narrower or
+// shorter instead of scaling down.
+function treeLayout(note,width,height){
+ const inset=Math.round(width*.056)
+ const blockWidth=Math.min(536,width-2*inset)
+ const rows=[]
+ c.save();c.font=font(bodySize,500)
+ for(const row of sample.split('\n'))for(const line of lines(row,blockWidth))rows.push(line)
+ c.restore()
+ // Keep the tree's top aligned under the toolbar when the sheet is short;
+ // extra height recentres it, and overflow scrolls instead of scaling.
+ const offset=Math.max(note.quick?-38:0,Math.max(0,(height-764)/2)-(note.quick?50:0))
+ const lastLine=182+(rows.length-1)*bodyLeading+offset
+ return {
+  rows,blockWidth,cx:width/2,left:(width-blockWidth)/2,offset,lastLine,
+  recipientY:lastLine+50,wishY:lastLine+50+bodyLeading,
+  bottom:lastLine+50+bodyLeading+10,
+ }
+}
+function drawTree(note,tree){
+ const {rows,blockWidth,cx,left,offset,recipientY,wishY}=tree
+ c.save();c.translate(cx,137+offset)
  c.shadowColor='#ffc65599';c.shadowBlur=9
  path('M0 -16L5 -6 16 -5 8 3 10 14 0 9 -10 14 -8 3 -16 -5 -5 -6Z',0,'#ffda70')
  c.shadowBlur=0
  path('M-36 -2L-31 0M-27 -11L-24 -8M-24 9L-21 7M35 -2L31 0M28 -11L25 -8M24 9L21 7',1.6)
  c.restore()
- const rows=sample.split('\n')
- const lastLine=182+(rows.length-1)*bodyLeading
- rows.forEach((s,i)=>text(s,302,182+i*bodyLeading,bodySize,500,'center',white,536))
- if(note.recipient)text('To:  '+note.recipient,34,lastLine+50,bodySize,400,'left',white,536)
- text(note.wish,34,lastLine+50+bodyLeading,bodySize,400,'left',white,536)
+ rows.forEach((s,i)=>text(s,cx,182+i*bodyLeading+offset,bodySize,500,'center',white,blockWidth))
+ if(note.recipient)text('To:  '+note.recipient,left,recipientY,bodySize,400,'left',white,blockWidth)
+ text(note.wish,left,wishY,bodySize,400,'left',white,blockWidth)
 }

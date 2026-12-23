@@ -269,13 +269,11 @@ vec3 composeNoteBackdrop(){
   vec2 local=pixel-box.xy;
   vec2 outside=abs(local-.5*dims)-.5*dims;
   if(max(outside.x,outside.y)>65.)continue;
-  vec2 fit=dims/(isQuick?vec2(724.,788.):vec2(604.,764.));
-  float scale=min(1.,min(fit.x,fit.y));
-  vec2 halfSize=.5*dims/scale;
-  float dist=continuousRoundedRectSDF(local/scale-halfSize,halfSize,52.)*scale;
+  vec2 halfSize=.5*dims;
+  float dist=continuousRoundedRectSDF(local-halfSize,halfSize,52.);
   if(dist<=0. || dist<nearest){
    frontWindow=i==noteCount-1;
-   nearest=dist;uiScale=scale;quick=isQuick;p=local/scale;halfBox=halfSize;
+   nearest=dist;uiScale=1.;quick=isQuick;p=local;halfBox=halfSize;
   }
  }
  vec3 rgb=texture2D(backdrop,st).rgb;
@@ -283,10 +281,11 @@ vec3 composeNoteBackdrop(){
  if(nearest>65.)return rgb;
  vec2 q=p-halfBox;
  float paperD=nearest/uiScale;
- vec2 tools=p;
- // Stretch only the empty space between the two anchored tool groups.
- tools.x-=clamp(p.x-302.,0.,max(0.,2.*halfBox.x-(quick?724.:604.)));
- tools.y-=clamp(p.y-382.,0.,max(0.,2.*halfBox.y-(quick?788.:764.)));
+ // Buttons keep their layout-point size at every note size; the right and
+ // bottom groups follow the opposite edge instead of scaling down.
+ float baseW=quick?724.:604., baseH=quick?788.:764.;
+ vec2 edge=vec2(2.*halfBox.x-baseW,2.*halfBox.y-baseH);
+ vec2 rightShift=vec2(edge.x,0.), bottomShift=vec2(0.,edge.y);
  // Normal reconstruction in local coordinates keeps the optical thickness
  // stable under perspective, even on a nearly edge-on display.
  vec2 corner=q-clamp(q,52.-halfBox,halfBox-52.);
@@ -298,16 +297,16 @@ vec3 composeNoteBackdrop(){
  rgb=content.rgb+rgb*(1.-content.a);
  float shadowBand=5.0*u_shadowExpand+length(u_shadowPosition);
  if(quick){
-  rgb=buttonPart(tools,sheet,rgb,vec2(52.,56.),19.,22.,at,shadowBand,0.);
-  rgb=buttonPart(tools,sheet,rgb,vec2(597.,56.),73.,29.,at,shadowBand,0.);
-  rgb=buttonPart(tools,sheet,rgb,vec2(669.,732.),0.,27.,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,vec2(52.,56.),19.,22.,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,vec2(597.,56.)+rightShift,73.,29.,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,vec2(669.,732.)+edge,0.,27.,at,shadowBand,0.);
  }else{
-  rgb=buttonPart(tools,sheet,rgb,vec2(54.,47.),13.,15.5,at,shadowBand,.62);
-  rgb=buttonPart(tools,sheet,rgb,vec2(133.,44.),0.,30.,at,shadowBand,0.);
-  rgb=buttonPart(tools,sheet,rgb,vec2(520.,44.),39.,30.,at,shadowBand,0.);
-  rgb=buttonPart(tools,sheet,rgb,vec2(401.,44.),0.,30.,at,shadowBand,0.);
-  rgb=buttonPart(tools,sheet,rgb,vec2(125.,722.),81.,30.,at,shadowBand,0.);
-  rgb=buttonPart(tools,sheet,rgb,vec2(559.,719.),0.,30.,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,vec2(54.,47.),13.,15.5,at,shadowBand,.62);
+  rgb=buttonPart(p,sheet,rgb,vec2(133.,44.),0.,30.,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,vec2(520.,44.)+rightShift,39.,30.,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,vec2(401.,44.)+rightShift,0.,30.,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,vec2(125.,722.)+bottomShift,81.,30.,at,shadowBand,0.);
+  rgb=buttonPart(p,sheet,rgb,vec2(559.,719.)+edge,0.,30.,at,shadowBand,0.);
  }
  // Resize grip on the front sheet: analytic arc concentric with the 52pt corner,
  // shaded in screen space so it stays crisp under zoom and perspective.

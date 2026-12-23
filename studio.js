@@ -587,21 +587,20 @@ canvas.onpointerdown=e=>{
   if(editorBusy){action='';return}
   if(target!==note)focusWindow(target)
   let a=p[0]-note.x,b=p[1]-note.y
-  const rx=(note.w-a)/note.unit,ry=(note.h-b)/note.unit
+  const rx=note.w-a,ry=note.h-b
   if(rx<48&&ry<48&&(note.quick||Math.hypot(rx-45,ry-45)>30)){action='resize';last=[note.w-a,note.h-b];return}
-  const u=note.unit
-  a/=u;b/=u
+  // Controls keep a fixed layout-point size at every window size. The right
+  // and bottom groups follow the opposite edge, as in notes.js/composite.glsl.
   const baseW=note.quick?724:604,baseH=note.quick?788:764
-  a-=clamp(a-baseW/2,0,Math.max(0,note.w/u-baseW))
-  b-=clamp(b-baseH/2,0,Math.max(0,note.h/u-baseH))
-  const top=b<90,bottom=b>baseH-79
+  const ar=a-(note.w-baseW),br=b-(note.h-baseH)
+  const top=b<90,bottom=br>baseH-79
   if(top&&(note.quick?a<120:a<201)){closeWindow();action=''}
-  else if(top&&(note.quick?a>484&&a<561:a>445)){setNotePanelOpen(true);action=''}
-  else if(top&&note.quick&&a>=561&&a<634){openTab('camera');action=''}
-  else if((top&&note.quick&&a>634)||(bottom&&!note.quick&&a>510)){editNote();action=''}
-  else if(top&&!note.quick&&a>366&&a<436){void undoNote();action=''}
+  else if(top&&(note.quick?ar>484&&ar<561:ar>445)){setNotePanelOpen(true);action=''}
+  else if(top&&note.quick&&ar>=561&&ar<634){openTab('camera');action=''}
+  else if((top&&note.quick&&ar>634)||(bottom&&!note.quick&&ar>510)){editNote();action=''}
+  else if(top&&!note.quick&&ar>366&&ar<436){void undoNote();action=''}
   else if(!top&&!bottom&&e.pointerType==='touch'&&note.maxScroll>0){action='noteScroll';last=p}
-  else if(bottom&&(note.quick?a>623:a>88&&a<162)){
+  else if(bottom&&(note.quick?ar>623:a>88&&a<162)){
    editNote()
    if(!note.quick&&editor.open)$('photoFile').click()
    action=''
@@ -665,11 +664,12 @@ let windows=[note]
 function geometry({id,x,y,w,h,quick,scroll}){
  return {id,x,y,w,h,quick,scroll}
 }
+function noteMinWidth(quick){return quick?360:432}
 function layoutWindow(doc,box){
- const w=clamp(box.w,300,W-12),h=clamp(box.h,240,H-61),quick=!!box.quick
+ const quick=!!box.quick
+ const w=clamp(box.w,noteMinWidth(quick),W-12),h=clamp(box.h,240,H-61)
  return {...doc,w,h,quick,x:clamp(box.x,6,W-w-6),y:clamp(box.y,55,H-h-6),
-  unit:Math.min(1,w/(quick?724:604),h/(quick?788:764)),
-  scroll:box.scroll??0,maxScroll:0,scrolling:false}
+  unit:1,scroll:box.scroll??0,maxScroll:0,scrolling:false}
 }
 function rememberWindows(){
  if(cliRender||!noteReady)return
@@ -974,9 +974,13 @@ function applyLight(i){
 document.querySelectorAll('[data-light]').forEach((el,i)=>el.onclick=()=>applyLight(i))
 for(const id of sliders)$(id).oninput=lightChanged
 function sizeNote(w,h){
- note.w=clamp(Math.round(w),300,W-12);note.h=clamp(Math.round(h),240,H-61)
+ const minW=noteMinWidth(note.quick)
+ note.w=clamp(Math.round(w),minW,W-12);note.h=clamp(Math.round(h),240,H-61)
  note.x=Math.min(note.x,W-note.w-6);note.y=Math.min(note.y,H-note.h-6)
- note.unit=Math.min(1,note.w/(note.quick?724:604),note.h/(note.quick?788:764))
+ // Resizing changes only the visible area: text, glyphs and glass buttons
+ // keep their layout-point size instead of scaling with the sheet.
+ note.unit=1
+ $('paperW').min=minW
  $('readW').textContent=$('paperW').value=note.w
  $('readH').textContent=$('paperH').value=note.h
  dirty=true
