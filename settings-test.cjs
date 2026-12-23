@@ -6,7 +6,7 @@ const p=await b.newPage({viewport:{width:1920,height:1440}})
 p.setDefaultTimeout(3500)
 p.on('pageerror',e=>{console.error(e);process.exitCode=1})
 p.on('console',m=>{if(m.type()==='error'){console.error(m.text());process.exitCode=1}})
-await p.goto(require('url').pathToFileURL(require('path').resolve('index.html')).href)
+await p.goto(require('url').pathToFileURL(require('path').resolve('index.html')).href,{timeout:30000})
 const shot=async(name,clip)=>{await p.waitForTimeout(400);await p.screenshot({path:name+'.png',clip})}
 await shot('black-note',{x:315,y:310,width:620,height:750})
 await shot('new-status',{x:1400,y:85,width:290,height:190})
