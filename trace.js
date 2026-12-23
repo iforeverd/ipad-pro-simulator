@@ -3,6 +3,7 @@ import {PhysicalCamera,WebGLPathTracer} from 'three-gpu-pathtracer'
 import core from './liquid/core.glsl'
 import composite from './liquid/composite.glsl'
 import {cameraResponse} from './camera-processing.js'
+import {panelWidth,panelHeight,activeWidthMm} from './display.js'
 
 const metres=.03302
 const vertexShader='varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}'
@@ -43,7 +44,7 @@ export function makeTrace(renderer,pad,screen,cam,tone,sensor){
  )
  const uniforms=screen.material.uniforms
  let lastTint=null
- const panel=new T.WebGLRenderTarget(3072,2304,{
+ const panel=new T.WebGLRenderTarget(panelWidth,panelHeight,{
   depthBuffer:false,type:T.HalfFloatType,
   generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,
  })
@@ -58,7 +59,7 @@ export function makeTrace(renderer,pad,screen,cam,tone,sensor){
  pathMaterial.fragmentShader=pathMaterial.fragmentShader
   .replace('uniform sampler2DArray textures;', 'uniform sampler2DArray textures;\n uniform sampler2D oledEmission;\n float oledMip;')
   .replace(surfaceMarker,`
-       float screenWidth = 8. * .03302;
+       float screenWidth = ${activeWidthMm / 1000};
        float texelsPerPixel = 2. * surfaceHit.dist * invProjectionMatrix[1][1] * float(textureSize(oledEmission,0).x)
          / (resolution.y * screenWidth * max(.22,abs(dot(ray.direction,surfaceHit.faceNormal))));
        oledMip = clamp(log2(max(1.,texelsPerPixel)),0.,6.);

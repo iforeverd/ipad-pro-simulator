@@ -13,8 +13,8 @@ let notes=true
 import {environment,residue} from './environment.js'
 import {makeCameraPass} from './optics.js'
 import finish from './finish.glsl'
+import {panelScale,layoutWidth as W,layoutHeight as H,activeWidthMm,activeHeightMm} from './display.js'
 import * as T from 'three'
-import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 const $=id=>document.getElementById(id)
 for(let [id,d] of Object.entries({
  settings:'M4 6h3m4 0h9M4 12h10m4 0h2M4 18h5m4 0h7M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M13 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',camera:'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',light:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',rotate:'M6 8H2V4 M2 8a10 7 0 1 1 0 8 M12 2v20',
@@ -23,12 +23,12 @@ for(let [id,d] of Object.entries({
  view:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 8h18M7 12h10M7 16h7',power:'M12 2v10M6 5a9 9 0 1 0 12 0',reset:'M3 10a9 9 0 1 1 2 8M3 4v6h6',full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
  minus:'M5 12h14',plus:'M5 12h14M12 5v14'
 })) $(id).insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>')
-const W=1600,H=1200,pi=Math.PI,clamp=T.MathUtils.clamp
+const pi=Math.PI,clamp=T.MathUtils.clamp
 function surface(scale=1){
  const a=document.createElement('canvas');a.width=W*scale;a.height=H*scale
  const ctx=a.getContext('2d');ctx.scale(scale,scale);return ctx
 }
-const bg=surface(2),fog=surface(),c=surface(),tex=new T.CanvasTexture(c.canvas)
+const bg=surface(2),fog=surface(),c=surface(panelScale),tex=new T.CanvasTexture(c.canvas)
 tex.anisotropy=8
 c.imageSmoothingQuality='high'
 function gradient(g,colors){colors.forEach((v,i)=>g.addColorStop(i/(colors.length-1),v));return g}
@@ -110,11 +110,14 @@ cam.position.z=18;scene.add(pad)
 function add(geo,mat,x=0,y=0,z=0,parent=pad){
  let m=new T.Mesh(geo,mat);m.position.set(x,y,z);parent.add(m);return m
 }
-function plate(w,h,r,d,b=0){
- let s=new T.Shape(),x=w/2-r,y=h/2-r
- for(let i=0;i<4;i++)s.absarc(i===0||i===3?x:-x,i<2?y:-y,r,i*pi/2,(i+1)*pi/2,false)
- s.closePath()
- let g=d?new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:!!b,bevelSize:b,bevelThickness:b,bevelSegments:5,curveSegments:14}):new T.ShapeGeometry(s,18)
+function plate(w,h,r,d,b=0,bevelDepth=b){
+ const s=typeof r==='number'?new T.Shape():r
+ if(typeof r==='number'){
+  const x=w/2-r,y=h/2-r
+  for(let i=0;i<4;i++)s.absarc(i===0||i===3?x:-x,i<2?y:-y,r,i*pi/2,(i+1)*pi/2,false)
+  s.closePath()
+ }
+ let g=d?new T.ExtrudeGeometry(s,{depth:d,bevelEnabled:!!b,bevelSize:b,bevelThickness:bevelDepth,bevelSegments:5,curveSegments:14}):new T.ShapeGeometry(s,18)
  g.translate(0,0,-d/2)
  let uv=g.attributes.uv,p=g.attributes.position
  for(let i=0;i<p.count;i++)uv.setXY(i,p.getX(i)/w+.5,p.getY(i)/h+.5)
@@ -127,9 +130,10 @@ const power={value:1},screenBrightness={value:1.25}
 let previousProjection=null
 // The background is static, so cache its Gaussian blur once per scene.
 function sceneTextures(image){
- const soft=surface()
+ const raw=surface(panelScale),soft=surface()
+ raw.imageSmoothingQuality='high';raw.drawImage(image,0,0,W,H)
  blurWall(soft,image)
- return [new T.CanvasTexture(image),new T.CanvasTexture(soft.canvas)]
+ return [new T.CanvasTexture(raw.canvas),new T.CanvasTexture(soft.canvas)]
 }
 function blurWall(soft,image){
  const radius=+$('frost').value
@@ -138,7 +142,7 @@ function blurWall(soft,image){
 }
 const backdrops=[]
 const liquid={windowSize:{value:new T.Vector2()},uiScale:{value:1},transmission:{value:0},photoMode:{value:false},quick:{value:false},origin:{value:new T.Vector2()},keyDir:{value:new T.Vector2()},strength:{value:1},
- showNote:{value:true},backdrop:{value:null},frosted:{value:null}}
+ showNote:{value:true},canUndo:{value:false},backdrop:{value:null},frosted:{value:null}}
 function material(mode,color=0xffffff){
  return new T.ShaderMaterial({uniforms:{...liquid,phase,azimuth,albedo:{value:new T.Color(color)},night,ambient,envMap:{value:environment},wear:{value:residue},power,screenBrightness,wall:{value:tex}},vertexShader:`
  centroid varying vec3 localPos;centroid varying vec3 n,v;centroid varying vec2 st;
@@ -154,56 +158,221 @@ ${finish}
  }`,defines:{MODE:mode}})
 }
 const metal=material(0),glass=material(1),dark=material(3,0x090a0c)
-// 13-inch M5, Wi-Fi. Landscape with the USB-C port on the right.
-// Scale 264.16 mm (4/5 of 13 inches) to eight world units.
-const mm=8/264.16,A=281.6*mm,B=215.5*mm,D=5.1*mm,Z=D/2
+// Apple drawing, sheets 1–2 and 4–5. Landscape with USB-C on the right.
+// Keep the world unit used by the camera and saved camera positions.
+const mmPerUnit=33.02,mm=1/mmPerUnit,A=281.58*mm,B=215.53*mm,D=5.125*mm,Z=D/2
 const basic=color=>{const m=material(3,color);m.side=T.DoubleSide;return m}
 const graphite=basic(0x292a2d),silver=basic(0x878688)
-add(plate(A-.028,B-.028,.382,D-.044,.014),metal,0,0,-.008)
+const bodyBevel=.014,bodyOffset=-.008
+function housingOutline(w,h){
+ // Interpolate the corner profile control locations in drawing detail Z.
+ const points=[[0,14.62],[0,12.05],[.55,9.58],[1.66,7.54],
+  [3.04,4.98],[4.98,3.04],[7.54,1.66],[9.58,.55],[12.05,0],[14.62,0]]
+ const scale=(14.62*mm-bodyBevel)/14.62
+ const shape=new T.Shape()
+ const corners=[[-1,1],[1,1],[1,-1],[-1,-1]]
+ corners.forEach(([sx,sy],index)=>{
+  const curve=index%2?[...points].reverse():points
+  const point=([x,y])=>[sx*(w/2-x*scale),sy*(h/2-y*scale)]
+  if(index)shape.lineTo(...point(curve[0]));else shape.moveTo(...point(curve[0]))
+  for(let i=1;i<curve.length;i+=3)shape.bezierCurveTo(...point(curve[i]),...point(curve[i+1]),...point(curve[i+2]))
+ })
+ shape.closePath()
+ return shape
+}
+const bodyWidth=A-2*bodyBevel,bodyHeight=B-2*bodyBevel
+const housing=plate(bodyWidth,bodyHeight,housingOutline(bodyWidth,bodyHeight),D-.044,bodyBevel)
+// Replace the straight end-wall faces with panels that have actual openings.
+const positions=housing.attributes.position,solidFaces=[]
+let wallMinY=Infinity,wallMaxY=-Infinity,wallMinZ=Infinity,wallMaxZ=-Infinity
+for(let i=0;i<positions.count;i+=3){
+ const x=positions.getX(i)
+ if(Math.abs(Math.abs(x)-A/2)<1e-6&&Math.abs(positions.getX(i+1)-x)<1e-6&&Math.abs(positions.getX(i+2)-x)<1e-6){
+  for(let v=i;v<i+3;v++){
+   wallMinY=Math.min(wallMinY,positions.getY(v));wallMaxY=Math.max(wallMaxY,positions.getY(v))
+   wallMinZ=Math.min(wallMinZ,positions.getZ(v));wallMaxZ=Math.max(wallMaxZ,positions.getZ(v))
+  }
+ }else solidFaces.push(i,i+1,i+2)
+}
+housing.setIndex(solidFaces)
+housing.clearGroups()
+add(housing,metal,0,0,bodyOffset)
 add(plate(A-.063,B-.063,.364,.012,.006),glass,0,0,Z-.012)
-const screen=add(plate(8,6,.198,0),material(2),0,0,Z+.0004)
+const screen=add(plate(activeWidthMm*mm,activeHeightMm*mm,.198,0),material(2),0,0,Z+.0004)
 function disk(x,y,z,r,mat,depth=.004,parent=pad){
  let m=add(new T.CylinderGeometry(r,r,depth,64),mat,x,y,z,parent);m.rotation.x=pi/2;return m
 }
+function endWall(sign){
+ const panel=new T.Shape()
+ panel.moveTo(wallMinY,wallMinZ);panel.lineTo(wallMaxY,wallMinZ)
+ panel.lineTo(wallMaxY,wallMaxZ);panel.lineTo(wallMinY,wallMaxZ);panel.closePath()
+ const depth=Z-2.54*mm-bodyOffset
+ function opening(y,r){
+  const hole=new T.Path()
+  hole.absarc(y,depth,r,0,2*pi,true);panel.holes.push(hole)
+ }
+ for(const direction of [-1,1])for(let i=0;i<14;i++){
+  opening(direction*(B/2-(35.07+2.34*i)*mm),.80*mm)
+ }
+ if(sign<0)opening(0,.40*mm)
+ const axes=new T.Matrix4().makeBasis(new T.Vector3(0,sign,0),new T.Vector3(0,0,1),new T.Vector3(sign,0,0))
+ add(new T.ShapeGeometry(panel,16).applyMatrix4(axes),metal,sign*A/2,0,bodyOffset)
+ const backing=new T.PlaneGeometry(wallMaxY-wallMinY,wallMaxZ-wallMinZ).applyMatrix4(axes)
+ add(backing,dark,sign*(A/2-.48*mm),0,bodyOffset+(wallMaxZ+wallMinZ)/2)
+}
+endWall(-1);endWall(1)
 const blue=basic(0x18213a)
-disk(0,3.126,Z,.051,dark)
-disk(0,3.126,Z+.004,.032,blue)
-disk(.007,3.135,Z+.007,.009,basic(0x475378))
-for(let x of [-.28,-.14,.21])disk(x,3.126,Z,.022,dark)
+const sensorY=B/2-4.71*mm,sensorZ=Z+.0006
+const fromTop=distance=>-A/2+distance*mm
+add(plate(8.80*mm,3.50*mm,1.75*mm,0),dark,fromTop((119.79+126.84)/2),sensorY,sensorZ)
+const cameraX=fromTop(132.14)
+disk(cameraX,sensorY,sensorZ,1.34*mm,dark,.001)
+disk(cameraX,sensorY,sensorZ+.0007,.91*mm,blue,.001)
+disk(cameraX-.20*mm,sensorY+.20*mm,sensorZ+.0014,.23*mm,basic(0x475378),.001)
+for(const [position,radius] of [[140.79,1.25],[149.44,.40],[156.24,1.75]]){
+ disk(fromTop(position),sensorY,sensorZ,radius*mm,dark,.001)
+}
+disk(fromTop(4.71),0,sensorZ,1.25*mm,dark,.001)
 // Camera island defined in portrait coordinates as seen from the back.
 const rear=new T.Group()
 rear.rotation.order='YXZ';rear.rotation.y=pi;rear.rotation.z=-pi/2
 rear.position.z=-Z;pad.add(rear)
-const cx=-B/2+.666,cy=A/2-.666
-add(plate(.89,.89,.232,.037,.012),metal,cx,cy,.017,rear)
-add(plate(.877,.877,.227,.004,.003),graphite,cx,cy,.043,rear)
-function lens(dx,dy,layers){
- for(const [r,z,m,depth] of layers)disk(cx+dx,cy+dy,z,r,m,depth,rear)
+const rearX=distance=>-B/2+distance*mm,rearY=distance=>A/2-distance*mm
+const platformHeight=1.78,platformCenter=(7.55+33.44)/2
+function cameraPlatform(){
+ const outer=(35.76-4.32)/2,face=(33.44-7.55)/2
+ const edgeInset=outer-face-.12,edgeRise=platformHeight-.13
+ const shoulder=new T.CubicBezierCurve(new T.Vector2(0,-.035),new T.Vector2(1.83,-.035),
+  new T.Vector2(edgeInset,.69),new T.Vector2(edgeInset,edgeRise))
+ const lip=new T.CubicBezierCurve(shoulder.v3,new T.Vector2(edgeInset,platformHeight-.052),
+  new T.Vector2(outer-face-.052,platformHeight),new T.Vector2(outer-face,platformHeight))
+ const profile=[...shoulder.getPoints(24),...lip.getPoints(6).slice(1)]
+ const vertices=[],normals=[],triangles=[]
+ const cornerSegments=16,ringSize=4*(cornerSegments+1)
+ // Keep the near-vertical shoulder and small face fillet distinct in profile.
+ for(let ring=0;ring<profile.length;ring++){
+  const {x:inset,y:rise}=profile[ring]
+  const half=outer-inset,radius=7.0+outer-face-inset,corner=half-radius
+  const before=profile[Math.max(0,ring-1)],after=profile[Math.min(profile.length-1,ring+1)]
+  const slope=after.clone().sub(before).normalize()
+  for(let quadrant=0;quadrant<4;quadrant++){
+   const cx=quadrant===0||quadrant===3?corner:-corner,cy=quadrant<2?corner:-corner
+   for(let j=0;j<=cornerSegments;j++){
+    const angle=(quadrant+j/cornerSegments)*pi/2
+    vertices.push((cx+radius*Math.cos(angle))*mm,(cy+radius*Math.sin(angle))*mm,rise*mm)
+    if(ring===profile.length-1)normals.push(0,0,1)
+    else normals.push(slope.y*Math.cos(angle),slope.y*Math.sin(angle),slope.x)
+   }
+  }
+  if(ring===0)continue
+  for(let i=0;i<ringSize;i++){
+   const a=(ring-1)*ringSize+i,b=(ring-1)*ringSize+(i+1)%ringSize
+   triangles.push(a,b,a+ringSize,b,b+ringSize,a+ringSize)
+  }
+ }
+ const center=vertices.length/3,top=(profile.length-1)*ringSize
+ vertices.push(0,0,platformHeight*mm)
+ normals.push(0,0,1)
+ for(let i=0;i<ringSize;i++)triangles.push(top+i,top+(i+1)%ringSize,center)
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+ geometry.setIndex(triangles)
+ return geometry
 }
-lens(-.114,.127,[[.253,.06,metal,.028],[.242,.075,dark],[.229,.078,glass],[.173,.081,dark],[.132,.084,graphite],[.123,.087,dark],[.096,.09,glass],[.072,.093,blue],[.054,.096,dark]])
-lens(-.14,.151,[[.021,.099,blue],[.009,.102,basic(0x565786)]])
-lens(.206,-.208,[[.149,.05,dark],[.133,.053,glass],[.094,.056,basic(0x111117)]])
-lens(.272,.236,[[.089,.05,dark],[.078,.053,silver],[.07,.056,basic(0xe2dcca)],[.048,.059,basic(0xf3ead5)]])
-lens(.27,.03,[[.021,.05,dark]])
+add(cameraPlatform(),metal,rearX(platformCenter),rearY(platformCenter),0,rear)
+function lens(x,y,layers){
+ for(const [diameter,z,m,depth] of layers)disk(rearX(x),rearY(y),z*mm,diameter*mm/2,m,depth*mm,rear)
+}
+lens(14.03,14.03,[[10.83,1.95,graphite,.46],[10.46,2.124,dark,.08],
+ [9.80,2.142,basic(0x090a0e),.07],[3.65,2.166,basic(0x12151d),.04],
+ [1.75,2.176,blue,.02],[.82,2.183,basic(0x475378),.012]])
+lens(14.03,26.05,[[8.41,platformHeight+.015,basic(0x101013),.05]])
+lens(26.82,11.93,[[3.60,platformHeight+.015,dark,.05],[2.65,platformHeight+.036,basic(0x15161c),.02]])
+lens(26.82,20.04,[[6.70,platformHeight+.018,basic(0x85878d),.055],[5.82,platformHeight+.041,basic(0xc5c9ce),.035],
+ [4.02,platformHeight+.054,basic(0xb0b0b2),.025],[2.05,platformHeight+.060,basic(0xd3d0c9),.02]])
+lens(26.82,27.98,[[1.72,platformHeight+.014,dark,.045]])
 for(let i=-1;i<2;i++){
- disk(i*.205,-A/2+.34,.002,.055,dark,.005,rear)
- disk(i*.205,-A/2+.34,.006,.044,silver,.005,rear)
+ disk(i*5.27*mm,-A/2+12*mm,.002,2.13*mm,dark,.003,rear)
+ disk(i*5.27*mm,-A/2+12*mm,.004,1.70*mm,silver,.003,rear)
 }
-for(let u of [-2.83,-3.27])add(new RoundedBoxGeometry(.364,.039,.081,4,.018),metal,u,B/2+.009,-.008)
-add(new RoundedBoxGeometry(.043,.446,.092,4,.018),metal,-A/2-.01,2.41,-.008)
+const buttonSink=.16,volumeProjection=.28,powerProjection=.38
+function buttonCap(width,height,projection){
+ const bevel=.12,bevelDepth=.08
+ return plate((width-2*bevel)*mm,(height-2*bevel)*mm,(Math.min(width,height)/2-bevel)*mm,
+  (projection+buttonSink-2*bevelDepth)*mm,bevel*mm,bevelDepth*mm)
+}
+const volumeCap=buttonCap(10.06,2.26,volumeProjection)
+for(const start of [19.33,31.39]){
+ const button=add(volumeCap,metal,fromTop(start+5.03),B/2+(volumeProjection-buttonSink)*mm/2,Z-2.59*mm)
+ button.rotation.x=-pi/2
+}
+const powerButton=add(buttonCap(2.28,12.06,powerProjection),metal,
+ -A/2-(powerProjection-buttonSink)*mm/2,B/2-(13.98+6.03)*mm,Z-2.59*mm)
+powerButton.rotation.y=-pi/2
 function edge(x,y,w,h,m){
  let part=add(plate(w,h,Math.min(w,h)*.49,0),m,x,y,-.008)
  part.rotation.y=Math.sign(x)*pi/2
 }
-for(let sign of [-1,1]){
- for(let side of [-1,1])for(let i=0;i<13;i++)edge(sign*(A/2+.001),side*(1.32+i*.104),.045,.045,dark)
-}
 edge(A/2+.001,0,.099,.291,graphite)
 edge(A/2+.002,0,.086,.272,dark)
 edge(A/2+.003,0,.019,.195,silver)
-let rail=add(plate(1.88,.093,.045,0),graphite,0,B/2+.001,-.008)
+let rail=add(plate((153.55-128.02)*mm,2.99*mm,.045,0),graphite,A/2-(153.55+128.02)*mm/2,B/2+.001,Z-2.59*mm)
 rail.rotation.x=-pi/2
-for(let u of [-1.4,1.4]){let mic=add(plate(.026,.026,.013,0),dark,u,B/2+.001,-.008);mic.rotation.x=-pi/2}
+let sideMic=add(plate(.80*mm,.80*mm,.40*mm,0),dark,A/2-24.38*mm,B/2+.001,Z-2.55*mm)
+sideMic.rotation.x=-pi/2
+
+// The exposed strip follows the corner, then turns out across the sidewall.
+const antenna=basic(0x36363b)
+const seamHalfWidth=.91*mm,seamEnd=rearY(15.35),backEdge=B/2-bodyBevel
+const inset=2.65*mm,turnRadius=1.25*mm,cornerRadius=13.45*mm
+const turnX=-B/2+inset-turnRadius,turnY=seamEnd+turnRadius
+const cornerX=-B/2+cornerRadius,cornerY=A/2-cornerRadius
+const seam=new T.Path()
+seam.moveTo(-backEdge,seamEnd)
+seam.lineTo(turnX,seamEnd)
+seam.absarc(turnX,turnY,turnRadius,-pi/2,0)
+seam.lineTo(-B/2+inset,cornerY)
+seam.absarc(cornerX,cornerY,cornerRadius-inset,pi,pi/2,true)
+seam.lineTo(-cornerX,A/2-inset)
+seam.absarc(-cornerX,cornerY,cornerRadius-inset,pi/2,0,true)
+seam.lineTo(B/2-inset,turnY)
+seam.absarc(-turnX,turnY,turnRadius,pi,3*pi/2)
+seam.lineTo(backEdge,seamEnd)
+const seamPoints=seam.getPoints(18),seamVertices=[],seamIndices=[]
+for(let i=0;i<seamPoints.length;i++){
+ const point=seamPoints[i]
+ const tangent=seamPoints[Math.min(i+1,seamPoints.length-1)].clone().sub(seamPoints[Math.max(i-1,0)]).normalize()
+ const dx=-tangent.y*seamHalfWidth,dy=tangent.x*seamHalfWidth
+ seamVertices.push(point.x-dx,point.y-dy,0,point.x+dx,point.y+dy,0)
+ if(i){const j=2*i;seamIndices.push(j-2,j,j-1,j-1,j,j+1)}
+}
+const seamFace=new T.BufferGeometry()
+seamFace.setAttribute('position',new T.Float32BufferAttribute(seamVertices,3))
+seamFace.setIndex(seamIndices);seamFace.computeVertexNormals()
+for(const sign of [-1,1])add(seamFace,antenna,0,0,.0005,rear).scale.y=sign
+function wrapSeam(xSign,ySign){
+ const vertices=[],indices=[]
+ function pair(x,z){
+  vertices.push(xSign*x,ySign*seamEnd-seamHalfWidth,z,xSign*x,ySign*seamEnd+seamHalfWidth,z)
+  const i=vertices.length/3-2
+  if(i>0)indices.push(i-2,i-1,i,i,i-1,i+1)
+ }
+ const radius=bodyBevel+.0005
+ for(let i=0;i<=5;i++){
+  const angle=i*pi/10
+  pair(backEdge+radius*Math.sin(angle),radius*Math.cos(angle)-bodyBevel)
+ }
+ for(let i=0;i<=5;i++){
+  const angle=i*pi/10
+  pair(backEdge+radius*Math.cos(angle),-D+.030-radius*Math.sin(angle))
+ }
+ const geometry=new T.BufferGeometry()
+ geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+ geometry.setIndex(indices);geometry.computeVertexNormals()
+ add(geometry,antenna,0,0,0,rear)
+}
+for(const xSign of [-1,1])for(const ySign of [-1,1])wrapSeam(xSign,ySign)
 
 // Rear emblem
 const ink=material(1);ink.side=T.DoubleSide
@@ -212,7 +381,7 @@ logo.moveTo(0,.22);logo.bezierCurveTo(-.38,.41,-.6,.03,-.32,-.39);logo.bezierCur
 let emblem=add(new T.ShapeGeometry(logo.toShapes(false)),ink,0,0,.003,rear)
 let leaf=disk(.1,.392,.004,.144,ink,.004,rear);leaf.scale.z=.43;leaf.rotation.order='ZXY';leaf.rotation.z=.91
 const ray=new T.Raycaster(),pointers=new Map()
-const mmPerUnit=33.02, sensorHeight=24.93, referenceFocal=48
+const sensorHeight=24.93, referenceFocal=48
 function initialDistance(){
  const fit=Math.max(10,Math.min(innerWidth*.88/8.85,(innerHeight-(innerHeight<510?104:218))/7.37))
  return mmPerUnit*innerHeight*referenceFocal/(sensorHeight*fit)
@@ -431,7 +600,10 @@ $('editor').querySelector('form').onsubmit=e=>{
 }
 $('restore').onclick=()=>{populate(note.quick?quickSample:sampleNote);updateDraft()}
 $('editor').onclose=()=>{
- if($('editor').returnValue==='save'){historyNotes.push(original);storeNote()}
+ if($('editor').returnValue==='save'){
+  if(Object.keys(fields).some(key=>note[key]!==original[key]))historyNotes.push(original)
+  storeNote()
+ }
  else Object.assign(note,original)
  dirty=true
 }
@@ -581,7 +753,7 @@ $('defaults').onclick=()=>{
  $('videoRenderer').value='live';$('videoRenderer').onchange();$('videoSamples').value='16';$('videoCodec').value='auto';$('videoContainer').value='webm'
  $('videoStatus').textContent=''
  $('autoExposure').checked=true;$('autoWhite').checked=true;$('autoScreen').checked=false
- $('screenOutput').value='125';$('lensGlow').value='45';$('shutter').value='60';photoSettings()
+ $('screenOutput').value='125';$('lensGlow').value=$('lensGlow').defaultValue;$('shutter').value='60';photoSettings()
  reset()
  $('preset').value='48';$('iris').value='2.8';presetChanged()
 }
@@ -759,7 +931,12 @@ function frame(now,videoFrame){
  if(playing){elapsed+=dt;if(elapsed>=120){elapsed=0;song=(song+1)%3}}
  const date=videoFrame?.date??new Date()
  let min=Math.floor(date.getTime()/60000)
- if(notes){if(dirty||minute!==min){note.draw(date);minute=min;dirty=false}}else if(dirty||minute!==min||prev!==Math.floor(elapsed*12)){draw(date);dirty=false;minute=min;prev=Math.floor(elapsed*12)}
+ if(notes){
+  if(dirty||minute!==min){
+   liquid.canUndo.value=historyNotes.length>0
+   note.draw(date,liquid.canUndo.value);minute=min;dirty=false
+  }
+ }else if(dirty||minute!==min||prev!==Math.floor(elapsed*12)){draw(date);dirty=false;minute=min;prev=Math.floor(elapsed*12)}
  if(goal){let f=1-Math.exp(-dt*8);yaw+=(goal[0]-yaw)*f;pitch+=(goal[1]-pitch)*f;roll+=(goal[2]-roll)*f}
  else if(!action){yaw+=vx*dt;pitch+=vy*dt;vx*=Math.exp(-dt*6);vy*=Math.exp(-dt*6)}
  if(goal&&Math.abs(goal[0]-yaw)+Math.abs(goal[1]-pitch)+Math.abs(goal[2]-roll)<.0002){[yaw,pitch,roll]=goal;goal=null}

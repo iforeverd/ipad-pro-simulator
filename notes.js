@@ -1,8 +1,9 @@
 import * as T from 'three'
-const scale=2.5, paper=document.createElement('canvas')
-paper.width=4000;paper.height=3000
+import {panelWidth,panelHeight,panelScale,layoutWidth,layoutHeight} from './display.js'
+const paper=document.createElement('canvas')
+paper.width=panelWidth;paper.height=panelHeight
 const c=paper.getContext('2d')
-c.scale(scale,scale)
+c.scale(panelScale,panelScale)
 const texture=new T.CanvasTexture(paper)
 texture.anisotropy=8;texture.premultiplyAlpha=true
 const white='#ffffff'
@@ -65,7 +66,7 @@ const note={caption:true,showStatus:true,snowIcon:true,charge:true,quick:true,bo
 export default note
 function background(){
  c.save();c.lineCap=c.lineJoin='round'
- c.fillStyle='#010102';c.fillRect(0,0,1600,1200)
+ c.fillStyle='#010102';c.fillRect(0,0,layoutWidth,layoutHeight)
  const lines=['float glow = mix(light, 1.0, fade);','    vec3 pos = position.xyz;','  float angle = time * 0.08;','  vec2 uv = vUv - 0.5;','    float depth = length(uv);','  return smoothstep(0.2, 0.0, depth);','vec3 color = vec3(0.95, 0.87, 0.62);']
  c.save();c.font='14px Consolas,monospace'
  for(let j=0;j<53;j++)for(let i=0;i<2;i++){
@@ -125,8 +126,8 @@ function photo(){
  c.imageSmoothingQuality='high';c.drawImage(image,(w-pw)/2,(h-ph)/2,pw,ph)
  c.restore()
 }
-function draw(now=new Date()){
- c.clearRect(0,0,1600,1200)
+function draw(now=new Date(),canUndo=false){
+ c.clearRect(0,0,layoutWidth,layoutHeight)
  c.save();c.lineCap=c.lineJoin='round'
  if(note.photo)photo()
  else if(note.quick)quickNote(now)
@@ -137,23 +138,26 @@ function draw(now=new Date()){
 
  ;['#ff8277','#ffce66','#b4d965'].forEach((color,i)=>rect(41+16*i,47,11,11,6,color))
 
- path('M162 40L149 52 162 64',4.2)
+ path('M162 39L149 52 162 65',4.8)
  c.save();c.translate(dx,0)
- path('M363 41L353 50 363 59M353 50H369C386 50 386 68 371 68H366',3.6)
- path('M453 47H447Q444 47 444 51V64Q444 68 448 68H465Q469 68 469 64V51Q469 47 465 47H462M456.5 57V36M450 42L456.5 35 463 42',3)
- for(let i=0;i<3;i++)rect(533+i*12,49,6.6,6.6,4,white)
+ if(canUndo)path('M363 41L353 50 363 59M353 50H369C386 50 386 68 371 68H366',3.6)
+ path('M449 48H447Q442 48 442 53V65Q442 70 447 70H466Q471 70 471 65V53Q471 48 466 48H464M456.5 59V34M448 42L456.5 34 465 42',3.5)
+ for(let i=0;i<3;i++)rect(533+i*12,48.5,7,7,3.5,white)
 
  c.restore();c.save();c.translate(0,dy)
- path('M61 710H78M61 725H78M45 709L48 712 53 706M54 725A5.5 5.5 0 1 1 43 725A5.5 5.5 0 1 1 54 725')
- path('M157 714L145 726C135 736 123 724 132 715L146 701C153 694 163 703 156 710L143 723C139 727 134 722 138 718L149 707',2.8)
- path('M246 716A14 14 0 1 1 218 716A14 14 0 1 1 246 716M223 726L232 705 241 726M228 715L232 720 236 715M232 720V728',2.6)
+ rect(42,700,13,13,6.5,white)
+ path('M45.5 706.5L48 709 52 704.5',1.65,'#23262d')
+ path('M62 706.5H78M62 724.5H78M54 724.5A5.5 5.5 0 1 1 43 724.5A5.5 5.5 0 1 1 54 724.5',3.2)
+ path('M157 714L145 726C135 736 123 724 132 715L146 701C153 694 163 703 156 710L143 723C139 727 134 722 138 718L149 707',3.2)
+ path('M247 716A15 15 0 1 1 217 716A15 15 0 1 1 247 716M225 726L228 715 232 706 236 715 239 726M228 715H236',3.1)
  c.translate(dx,0)
- path('M557 705H547Q542 705 542 710V722Q542 728 548 728H561Q566 728 566 722V713M553 717L568 701M553 717L552 720 555 719',3)
+ path('M556 702H546Q539 702 539 709V723Q539 730 546 730H560Q567 730 567 723V714',3.4)
+ path('M551 718L567 701 571 705 555 721 549 723Z',0)
  c.restore();c.translate(dx/2,dy/2);drawTree()
  }
  c.restore();status(c)
  c.save();c.translate(note.x+note.w,note.y+note.h);c.scale(note.unit,note.unit)
- c.lineCap='round';path('M-41 -8Q-13 -14 -8 -40',4,'#ffffffdb')
+ c.lineCap='round';path('M-34 -8C-21 -11 -11 -21 -8 -34',5,'#fffffff0')
  c.restore();texture.needsUpdate=true
 }
 function drawTree(){
@@ -164,7 +168,9 @@ function drawTree(){
  path('M-36 -2L-31 0M-27 -11L-24 -8M-24 9L-21 7M35 -2L31 0M28 -11L25 -8M24 9L21 7',1.6)
  c.restore()
  const rows=note.lines(note.body)
- rows.forEach((s,i)=>text(s,302,182+i*Math.min(35,332/Math.max(1,rows.length-1)),22,600,'center',white,536))
- if(note.recipient)text('To:  '+note.recipient,34,568,22,500,'left',white,536)
- text(note.wish,83,605,22,500,'left',white,490)
+ const lineStep=Math.min(37,356/Math.max(1,rows.length-1))
+ const fontSize=Math.min(27,lineStep*.92)
+ rows.forEach((s,i)=>text(s,302,182+i*lineStep,fontSize,600,'center',white,536))
+ if(note.recipient)text('To:  '+note.recipient,34,574,25,550,'left',white,536)
+ text(note.wish,83,612,25,550,'left',white,490)
 }

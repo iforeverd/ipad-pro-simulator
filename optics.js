@@ -107,7 +107,7 @@ export function makeCameraPass(renderer,cam,tone,sensor){
     vec4 src=mix(original,filtered,edge*.38);
     if(diameter>.65*ratio)src=mix(src,diskBlur(uv,diameter),smoothstep(.65*ratio,2.*ratio,diameter));
     if(src.a<.001){gl_FragColor=accumulate(vec4(0.));return;}
-    vec3 bloom=textureLod(frame,uv,3.1).rgb*.015+textureLod(frame,uv,5.1).rgb*.008;
+    vec3 bloom=highlightLift*(textureLod(frame,uv,3.1).rgb*.036+textureLod(frame,uv,5.1).rgb*.018);
     vec3 c=photoResponse(src.rgb/src.a+bloom,lensParams.w,tone,rr);
     gl_FragColor=accumulate(vec4(c*src.a,src.a));
   }`

@@ -5,6 +5,7 @@ import { ShootingStar } from './scene/ShootingStar.js'
 import { SparkBurst } from './scene/SparkBurst.js'
 import { THEMES, QUALITY_PRESETS } from './config/themes.js'
 import { QUAD_VS, EXTRACT_FS, BLUR_FS, COMPOSITE_FS } from './post.js'
+import { panelWidth, panelHeight } from '../display.js'
 
 // Run the original visual scene in the iPad renderer's WebGL context.
 // These targets become the OLED wallpaper and its blurred glass input.
@@ -18,7 +19,7 @@ export function makeGalaxyWallpaper(renderer) {
   const sceneTarget = target(width, height, hdrType)
   const bloomA = target(width / 4, height / 4, hdrType)
   const bloomB = target(width / 4, height / 4, hdrType)
-  const display = target(width, height)
+  const display = target(panelWidth, panelHeight)
   const glassTemp = target(width / 2, height / 2)
   const glass = target(width / 2, height / 2)
 
