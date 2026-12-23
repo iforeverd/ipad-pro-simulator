@@ -96,20 +96,36 @@ canvas.aim{cursor:crosshair}
 #videoPanel .framingActions{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:5px}
 #videoPanel .framingActions p{margin:0}
 
-#editor{width:min(520px,94vw);padding:18px}
+#editor{width:min(616px,96vw);padding:16px;background:#202125;box-shadow:0 16px 80px #0008}
+#editor::backdrop{background:#0004}
+#noteFormat{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+#noteFormat>div{display:flex;background:#111216;border-radius:11px;padding:3px}
+#noteFormat button{height:32px;min-width:34px;padding:0 10px;border-radius:8px}
+#noteFormat [aria-pressed=true]{color:#fff;background:#44454c;box-shadow:0 1px 4px #0004}
+#noteFormat [data-value=title]{font-weight:700}
+#editor #pickPhoto{color:#ffda76}
+#editor button[value=save]{background:#ffda76;color:#191914;font-weight:600}
+#editor #restore{color:#aaaeb9;font-size:13px}
+#notePanel #deleteNote{color:#ff9690}
+#windowCount{width:auto;white-space:nowrap}
+#deleteNotice{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);z-index:30;background:#28292ef5;border:1px solid #ffffff33;border-radius:18px;padding:4px 10px 4px 16px;align-items:center;gap:10px;box-shadow:0 4px 25px #0006}
+#deleteNotice:not([hidden]){display:flex}
+#deleteNotice button{color:#ffda76;white-space:nowrap}
+#deleteNotice span{max-width:50vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #editor form{display:flex;flex-direction:column;gap:10px;max-height:calc(92dvh - 38px);min-height:0}
 #editor h2{font-size:17px;margin:0}
 #editor nav{flex-wrap:wrap;gap:4px}
 #editor button,#notePanel .pick{white-space:nowrap}
 #noteDocuments{flex:1;min-width:0}
-#editorScroll{min-height:110px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;user-select:text;padding:2px 6px 2px 2px}
-#editorScroll textarea{height:auto;min-height:120px;resize:vertical;margin:0 0 8px;field-sizing:content;max-height:none}
-#editorScroll textarea:not(:first-child){min-height:58px}
-#editorScroll figure{margin:0 0 8px;position:relative;overflow:hidden;background:#151619}
-#editorScroll img{display:block;width:100%;max-height:300px;object-fit:contain}
-#editorScroll figure button{position:absolute;top:6px;right:6px;background:#111e;min-width:32px;height:32px}
-#editorScroll input{margin:5px 0 12px}
+#editorScroll{min-height:90px;height:min(56dvh,620px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;user-select:text;padding:18px 14px 40px;border-radius:15px;background:#101114;cursor:text}
+#noteBlocks{margin:auto;color:#fff;caret-color:#ffda76}
+#noteBlocks textarea{display:block;background:none;border:0;outline:0;resize:none;field-sizing:content;width:100%;height:auto;overflow:hidden;color:inherit;padding:0;margin:0;border-radius:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#noteBlocks textarea::placeholder{color:#83858e}
+#noteBlocks figure{position:relative;margin:0 0 14px}
+#noteBlocks img{display:block;width:100%}
+#noteBlocks figure button{position:absolute;top:6px;right:6px;background:#111d;min-width:32px;height:32px;color:white}
 #warning{margin:0}
+@media(max-width:480px){#editor{padding:11px}#noteFormat button{padding:0 7px}#editor nav button{padding:0 7px}#editorScroll{padding:14px}#notePanel .choices .pick{padding:0 7px}}
 #notePanel .choices{gap:6px}
 #notePanel .choices select{max-width:none}
 #glassControls .glassGroup{margin:2px 0 6px;border-top:1px solid #ffffff12;padding-top:5px}
@@ -128,7 +144,7 @@ canvas.aim{cursor:crosshair}
 <label>显示便签窗口<input id="showNoteWindow" type="checkbox" role="switch" checked></label>
 <h4>打开或切换便签</h4>
 <div class="choices"><select id="noteDocuments" aria-label="切换便签"></select><button class="pick" id="newNote">新建</button><button class="pick" id="editText">编辑</button></div>
-<div class="choices"><output id="windowCount" aria-live="polite"></output><button class="pick" id="undoNote">撤回</button><button class="pick" id="closeWindow">关闭当前</button></div>
+<div class="choices"><output id="windowCount" aria-live="polite"></output><button class="pick" id="undoNote">撤回</button><button class="pick" id="closeWindow">关闭当前</button><button class="pick" id="deleteNote" title="删除当前便签 (Del)">删除</button></div>
 <p id="noteStatus" role="status"></p>
 <label>窗口样式<select id="styleSelect"><option value="glass">液态玻璃</option><option value="quick">快速备忘录</option></select></label>
 <h4>窗口尺寸</h4>
@@ -244,15 +260,17 @@ canvas.aim{cursor:crosshair}
 <label>暖度<span id="warmVal"></span><input id="warm" type="range" min="0" max="100" value="32"></label>
 <hr style="margin:18px 0;border:0;border-top:1px solid #ffffff28"><nav><b>屏幕壁纸</b><button id="blackScene">纯黑</button><button id="winter">初雪</button><button id="darkScene" class="on">深色</button><button id="colorScene">壁纸</button></nav>
 </aside>
-</aside><dialog id="editor" aria-labelledby="editorTitle">
+</aside><div id="deleteNotice" role="status" hidden><span></span><button id="restoreDeleted">撤销删除</button></div><dialog id="editor" aria-labelledby="editorTitle">
 <form method="dialog">
 <nav><h2 id="editorTitle">编辑便签</h2><button type="button" id="pickPhoto">插入图片</button></nav>
 <input hidden type="file" accept="image/*" id="photoFile" multiple>
-<div id="editorScroll">
-<div id="noteBlocks"><textarea id="bodyText" aria-label="便签正文" placeholder="开始写便签…" autofocus></textarea></div>
-<label>署名<input id="to" maxlength="24"></label>
-<label>祝福语<input id="wish" maxlength="28"></label>
+<div id="noteFormat" role="toolbar" aria-label="段落格式">
+<div><button type="button" data-field="kind" data-value="body">正文</button><button type="button" data-field="kind" data-value="title">标题</button></div>
+<div><button type="button" data-field="align" data-value="left" aria-label="左对齐" title="左对齐"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 10h12M3 15h18M3 20h9"/></svg></button>
+<button type="button" data-field="align" data-value="center" aria-label="居中" title="居中"><svg viewBox="0 0 24 24"><path d="M3 5h18M6 10h12M3 15h18M7 20h10"/></svg></button>
+<button type="button" data-field="align" data-value="right" aria-label="右对齐" title="右对齐"><svg viewBox="0 0 24 24"><path d="M3 5h18M9 10h12M3 15h18M12 20h9"/></svg></button></div>
 </div>
+<div id="editorScroll"><div id="noteBlocks"></div></div>
 <p id="warning" role="status"></p>
 <nav><button value="cancel">取消</button><button type="button" id="restore">恢复示例</button><button class="on" value="save">完成</button></nav>
 </form>

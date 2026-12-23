@@ -18,7 +18,7 @@ await p.evaluate(()=>{for(let [id,val] of Object.entries({focal:85,focus:94,aper
 await shot('defocus')
 await p.click('#defaults');await p.click('#view');await p.selectOption('#styleSelect','glass');await shot('legacy')
 await p.selectOption('#styleSelect','quick');await p.click('#editText')
-await p.fill('#bodyText','今年初雪 我想和你一起❄\n总以为时间很慢 可下一个冬天又要来了');await p.fill('#to','小然');await p.click('[value=save]')
+await p.fill('#bodyText','今年初雪 我想和你一起❄\n总以为时间很慢 可下一个冬天又要来了\nTo: 小然');await p.click('[value=save]')
 await p.setViewportSize({width:1620,height:1200});await shot('quick');await p.screenshot({path:'quick-detail.png',clip:{x:310,y:285,width:560,height:606}})
 await p.setViewportSize({width:390,height:740});await p.click('#settings');await p.click('#camera');await shot('phone')
 }finally{await b.close()}

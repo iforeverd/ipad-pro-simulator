@@ -1,3 +1,4 @@
+import {paragraphStyle} from './note-storage.js'
 import * as T from 'three'
 import {panelWidth,panelHeight,panelScale,layoutWidth,layoutHeight} from './display.js'
 const paper=document.createElement('canvas')
@@ -141,7 +142,7 @@ export function status(ctx,now=new Date(),{left=true}={}){
 }
 
 const sample=['ovo','^ω^  •ᴗ<','(∪ω∪)(≧∀≦)','๑•ᴗ<๑ ≧▽≦๑>ᴗ•๑','( •̀ᴗ•́ ) (〃•ᴗ•〃) (๑˘ᵕ˘๑)','>ω<  ≫∪≪  ʕ•ᴗ•ʔ  >ω<  ʚ♡ɞ','(=^–ω–^=)  (〃>ω<〃)  (= >ω< =)','Merry','Christmas','toyou'].join('\n')
-function font(size,weight){
+export function font(size,weight){
  return weight+' '+size+'px -apple-system,"Segoe UI","Microsoft YaHei","Segoe UI Symbol",sans-serif'
 }
 function* lines(body,width){
@@ -202,10 +203,10 @@ function drawContent(note){
  const viewport=height-contentTop-79
  // Symmetric side padding in every note size / style (5.6% of the width).
  const inset=Math.round(width*.056)
- const lineWidth=width-2*inset
+ const lineWidth=contentWidth(note)
  c.save()
  c.beginPath();c.roundRect(0,0,width,height,52);c.clip()
- if(note.body===sample&&!note.blocks.length){
+ if(!note.bodyStyle&&note.body===sample&&!note.blocks.length){
   note.maxScroll=note.scroll=0
   c.translate((width-604)/2,Math.max(0,(height-764)/2)-(note.quick?50:0))
   drawTree(note)
@@ -223,7 +224,7 @@ function drawContent(note){
   if(item.y>bottom)break
   if(item.image){
    c.imageSmoothingQuality='high';c.drawImage(item.image,0,item.y,item.width,item.height)
-  }else text(item.line,item.right?lineWidth:0,item.y+item.size,item.size,item.weight,item.right?'right':'left',white,lineWidth)
+  }else text(item.line,item.align==='right'?lineWidth:item.align==='center'?lineWidth/2:0,item.y+item.size,item.size,item.weight,item.align,white,lineWidth)
  }
  c.restore()
  if(note.maxScroll&&note.scrolling){
@@ -233,36 +234,57 @@ function drawContent(note){
 }
 // Sizes in the same layout points as the 60-point toolbar.
 const bodySize=21,bodyLeading=32
+export const typeStyles={
+ body:{size:bodySize,weight:400,height:bodyLeading},
+ title:{size:32,weight:700,height:45}
+}
+export function contentWidth(note){
+ const width=note.w/note.unit
+ return width-2*Math.round(width*.056)
+}
+export function documentBlocks(note){
+ const parts=[]
+ const tree=!note.bodyStyle&&note.body===sample&&!note.blocks.length
+ if(note.bodyStyle){
+  parts.push({text:note.body,...paragraphStyle(note.bodyStyle)})
+ }else if(tree){
+  parts.push({text:'⭐',kind:'title',align:'center'},{text:sample,align:'center'})
+ }else if(note.body){
+  const [title,...rest]=note.body.split('\n')
+  parts.push({text:title,kind:'title'})
+  if(rest.length)parts.push({text:rest.join('\n')})
+ }
+ parts.push(...note.blocks)
+ if(note.recipient||note.wish){
+  const align=tree?'left':'right'
+  parts.push({text:'',spacer:true})
+  if(note.recipient)parts.push({text:'To:  '+note.recipient,align})
+  if(note.wish)parts.push({text:note.wish,align})
+ }
+ return parts
+}
 const layouts=new WeakMap()
 function contentLayout(note,width){
  const cachedLayout=layouts.get(note)
- const key=[width,note.body,note.blocks,note.recipient,note.wish]
+ const key=[width,note.body,note.bodyStyle,note.blocks,note.recipient,note.wish]
  if(cachedLayout&&key.every((value,i)=>value===cachedLayout.key[i]))return cachedLayout
  const items=[]
  let y=8
- function addText(body,title=false,right=false){
-  const size=title?32:bodySize,weight=title?700:400,height=title?45:bodyLeading
-  c.font=font(size,weight)
-  for(const line of lines(body,width)){
-   items.push({line,y,size,weight,right,height});y+=height
-  }
- }
- for(const [i,block] of [{text:note.body},...note.blocks].entries()){
+ for(const block of documentBlocks(note)){
   if(block.image){
-   const scale=width/block.image.width
-   items.push({image:block.image,y,width:block.image.width*scale,height:block.image.height*scale})
-   y+=block.image.height*scale+14
-  }else if(block.text){
-   if(i===0){
-    const [title,...rest]=block.text.split('\n')
-    addText(title,true)
-    if(rest.length)addText(rest.join('\n'))
-   }else addText(block.text)
+   const height=width*block.image.height/block.image.width
+   items.push({image:block.image,y,width,height})
+   y+=height+14
+  }else{
+   if(!block.text&&!block.spacer&&!note.bodyStyle)continue
+   const {kind,align}=paragraphStyle(block)
+   const {size,weight,height}=typeStyles[kind]
+   c.font=font(size,weight)
+   for(const line of lines(block.text,width)){
+    items.push({line,y,size,weight,height,align});y+=height
+   }
   }
  }
- if(note.recipient||note.wish)y+=17
- if(note.recipient)addText('To:  '+note.recipient,false,true)
- if(note.wish)addText(note.wish,false,true)
  const layout={key,items,height:y+10}
  layouts.set(note,layout)
  return layout

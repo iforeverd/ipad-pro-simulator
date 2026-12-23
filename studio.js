@@ -8,6 +8,7 @@ import {handheldMotion} from './handheld.js'
 import {createVideoExport} from './video-export.js'
 import {makeCameraProcessing} from './camera-processing.js'
 import {videoCrop,videoPan} from './video-framing.js'
+import {createNoteEditor} from './note-editor.js'
 import {readLocal,writeLocal,serializeBlocks,loadBlocks} from './note-storage.js'
 import {readParameters,validateParameters,encodeImage,decodeImage} from './parameter-snapshot.js'
 import {GLASS_PARAMS,glassControlsHTML} from './liquid-params.js'
@@ -512,7 +513,11 @@ function scrollNote(delta){
   clearTimeout(win.scrollHide);win.scrollHide=setTimeout(()=>{win.scrolling=false;dirty=true;rememberWindows()},700)
  }
 }
-canvas.ondblclick=e=>{if(!e.altKey)pick(e)}
+canvas.ondblclick=e=>{
+ if(e.altKey)return
+ if(windowAt(hit(e))){if(!editor.open)editNote()}
+ else pick(e)
+}
 function windowAt(p){
  if(!notes||!power.value||!p)return
  return windows.findLast(win=>{
@@ -577,6 +582,7 @@ canvas.onpointerdown=e=>{
  if(aiming||e.altKey){pick(e);action='';return}
  let p=hit(e);last=e;action=e.shiftKey?'move':mode
  const target=windowAt(p)
+ selected=!!target
  if(target){
   if(editorBusy){action='';return}
   if(target!==note)focusWindow(target)
@@ -592,7 +598,7 @@ canvas.onpointerdown=e=>{
   if(top&&(note.quick?a<120:a<201)){closeWindow();action=''}
   else if(top&&(note.quick?a>484&&a<561:a>445)){setNotePanelOpen(true);action=''}
   else if(top&&note.quick&&a>=561&&a<634){openTab('camera');action=''}
-  else if((top&&note.quick&&a>634)||(bottom&&!note.quick&&a>510)){editNote(true);action=''}
+  else if((top&&note.quick&&a>634)||(bottom&&!note.quick&&a>510)){editNote();action=''}
   else if(top&&!note.quick&&a>366&&a<436){void undoNote();action=''}
   else if(!top&&!bottom&&e.pointerType==='touch'&&note.maxScroll>0){action='noteScroll';last=p}
   else if(bottom&&(note.quick?a>623:a>88&&a<162)){
@@ -686,68 +692,76 @@ function restoreWindows(){
 function focusWindow(win){
  windows.splice(windows.indexOf(win),1)
  windows.push(win)
- note=win;activeNote=win.id
+ note=win;activeNote=win.id;selected=true
  $('styleSelect').value=win.quick?'quick':'glass'
  sizeNote(win.w,win.h)
  refreshDocuments()
  rememberWindows()
 }
+function newWindow(doc){
+ const step=windows.length
+ const box=geometry(note)
+ if(step)box.x=step===1?(note.x<W/2?W-note.w-90:90):90+(step*137)%Math.max(1,W-note.w-96)
+ if(step)box.y=step===1?note.y+92:75+(step*89)%Math.max(1,H-note.h-81)
+ box.scroll=doc.scroll??0
+ return layoutWindow(doc,box)
+}
 function openWindow(doc){
  let win=windows.find(item=>item.id===doc.id)
  if(!win){
-  const step=windows.length
-  const box=geometry(note)
-  box.x=step===1?(note.x<W/2?W-note.w-90:90):90+(step*137)%Math.max(1,W-note.w-96)
-  box.y=step===1?note.y+92:75+(step*89)%Math.max(1,H-note.h-81)
-  box.scroll=doc.scroll??0
-  win=layoutWindow(doc,box)
+  win=newWindow(doc)
   windows.push(win)
  }
  focusWindow(win)
  setNotesVisible(true)
 }
 function closeWindow(){
- if(editorBusy)return
+ if(editorBusy||!windows.length)return
  if(windows.length===1){setNotesVisible(false);return}
  windows.pop()
  focusWindow(windows.at(-1))
 }
 function drawWindows(date){
- liquid.noteCount.value=windows.length
- windows.forEach((win,i)=>{
-  win.canUndo=history(win.id).length>0
+ let visible=windows
+ if(editor.open&&draftPreview){
+  visible=draftId===activeNote?[...windows.slice(0,-1),draftPreview]:[...windows,draftPreview]
+ }
+ liquid.noteCount.value=visible.length
+ visible.forEach((win,i)=>{
+  win.canUndo=!!histories.get(win.id)?.length
   liquid.noteRects.value[i].set(win.x,win.y,win.quick?-win.w:win.w,win.h)
  })
- noteLayer.draw(date,windows)
+ noteLayer.draw(date,visible)
 }
 
-const fields={body:'bodyText',recipient:'to',wish:'wish'}
+const fields=['body','recipient','wish']
 function content(){
- const {body,recipient,wish,blocks}=note
- return {body,recipient,wish,blocks}
+ const {body,bodyStyle,recipient,wish,blocks}=note
+ return {body,bodyStyle,recipient,wish,blocks}
 }
 const sampleNote=content()
 const quickSample={body:'冬日未眠 祝我们好在来年 ovo',recipient:'',wish:'',blocks:[]}
-const emptyNote={body:'',recipient:'',wish:'',blocks:[]}
+const emptyNote={body:'',bodyStyle:{kind:'body',align:'left'},recipient:'',wish:'',blocks:[]}
 let documents=[{id:'sample',...sampleNote}],activeNote='sample',draftId
-let editorBusy=false,insertTarget,noteReady=false
-const editor=$('editor'),editorBlocks=$('noteBlocks')
+let editorBusy=false,draftPreview,noteReady=false
+const editor=$('editor')
 const noteTitle=document=>[document.body,...document.blocks.map(block=>block.text)]
  .find(text=>text?.trim())?.trim().split('\n')[0].slice(0,42)??'无标题便签'
 
 function refreshDocuments(){
  $('noteDocuments').replaceChildren(...documents.map(doc=>new Option(noteTitle(doc),doc.id)))
- $('noteDocuments').value=activeNote
+ $('noteDocuments').value=activeNote??''
  $('windowCount').textContent=windows.length+' 个窗口'
  $('windowCount').title='已打开 '+windows.length+' 个窗口，最多可打开 '+maxWindows+' 个'
  $('closeWindow').textContent=windows.length>1?'关闭当前':'隐藏窗口'
- $('undoNote').disabled=!history(activeNote).length
- $('newNote').disabled=windows.length>=maxWindows
+ for(const id of ['editText','closeWindow','deleteNote','showNoteWindow','noteDocuments'])$(id).disabled=!activeNote||!noteReady
+ $('undoNote').disabled=!activeNote||!history(activeNote).length
+ $('newNote').disabled=!noteReady||windows.length>=maxWindows
 }
 function showDocument(doc){
  activeNote=note.id=doc.id
- const {body,recipient,wish,blocks}=doc
- Object.assign(note,{body,recipient,wish,blocks,scroll:doc.scroll??0})
+ const {body,bodyStyle,recipient,wish,blocks}=doc
+ Object.assign(note,{body,bodyStyle,recipient,wish,blocks,scroll:doc.scroll??0})
  refreshDocuments()
  dirty=true
 }
@@ -757,12 +771,13 @@ function saveDocuments(next=documents,active=activeNote){
 async function restoreDocuments(){
  try{
   const saved=await readLocal('notes')
-  if(saved?.documents.length){
+  if(saved?.documents?.length===0){documents=[];clearWindows()}
+  else if(saved?.documents?.length){
    documents=await Promise.all(saved.documents.map(async doc=>({...doc,blocks:await loadBlocks(doc.blocks)})))
    showDocument(documents.find(doc=>doc.id===saved.active)??documents[0])
   }else{
    const legacy=JSON.parse(localStorage.getItem('ipad.note.v1'))
-   if(legacy&&Object.keys(fields).every(key=>typeof legacy[key]==='string')){
+   if(legacy&&fields.every(key=>typeof legacy[key]==='string')){
     documents=[{...documents[0],...legacy,blocks:[]}]
     showDocument(documents[0])
    }
@@ -771,6 +786,7 @@ async function restoreDocuments(){
  noteReady=true
 }
 refreshDocuments()
+$('noteDocuments').onfocus=()=>{selected=!!activeNote}
 $('noteDocuments').onchange=()=>{
  if(!noteReady||editorBusy){$('noteDocuments').value=activeNote;return}
  const doc=documents.find(doc=>doc.id===$('noteDocuments').value)
@@ -782,86 +798,102 @@ $('noteDocuments').onchange=()=>{
 }
 $('closeWindow').onclick=closeWindow
 $('undoNote').onclick=undoNote
-function collectBlocks(){
- return Array.from(editorBlocks.children,node=>node.tagName==='TEXTAREA'?{text:node.value}:node.noteImage)
+let selected=false,lastDeleted,noticeTimer
+function clearWindows(){
+ windows=[]
+ activeNote=null
+ note=layoutWindow({id:null,...emptyNote},geometry(note))
+ setNotesVisible(false)
+ refreshDocuments()
 }
-function populate(values){
- const textArea=(value,first)=>{
-  const area=document.createElement('textarea')
-  if(first){area.id='bodyText';area.placeholder='开始写便签…'}
-  area.setAttribute('aria-label',first?'便签正文':'继续写便签')
-  area.value=value
-  return area
+async function deleteCurrent(){
+ if(!noteReady||editorBusy||editor.open||!activeNote||exporting)return
+ const index=documents.findIndex(doc=>doc.id===activeNote)
+ if(index<0)return
+ const doc=documents[index],remaining=documents.filter(item=>item!==doc)
+ const next=windows.at(-2)??remaining[Math.min(index,remaining.length-1)]
+ editorBusy=true
+ try{
+  await saveDocuments(remaining,next?.id??null)
+  lastDeleted={doc,index,win:note,history:history(doc.id)}
+  histories.delete(doc.id)
+  documents=remaining
+  windows.pop()
+  if(windows.length)focusWindow(windows.at(-1))
+  else if(next)openWindow(next)
+  else clearWindows()
+  selected=false
+  rememberWindows()
+  const notice=$('deleteNotice')
+  notice.querySelector('span').textContent='已删除「'+noteTitle(doc)+'」'
+  notice.hidden=false
+  clearTimeout(noticeTimer)
+  noticeTimer=setTimeout(()=>{notice.hidden=true;lastDeleted=null},15000)
+ }catch{$('noteStatus').textContent='删除失败，请重试。';setNotePanelOpen(true)}
+ finally{editorBusy=false}
+}
+$('restoreDeleted').onclick=async()=>{
+ if(!lastDeleted||editorBusy||editor.open)return
+ const {doc,index,win,history:stack}=lastDeleted
+ const restored=documents.slice()
+ restored.splice(index,0,doc)
+ editorBusy=true
+ try{
+  await saveDocuments(restored,doc.id)
+  documents=restored
+  histories.set(doc.id,stack)
+  if(windows.length>=maxWindows)windows.shift()
+  windows.push(win);focusWindow(win);setNotesVisible(true)
+  clearTimeout(noticeTimer);lastDeleted=null;$('deleteNotice').hidden=true
+ }catch{$('noteStatus').textContent='撤销删除失败，请重试。';setNotePanelOpen(true)}
+ finally{editorBusy=false}
+}
+$('deleteNote').onclick=deleteCurrent
+window.addEventListener('keydown',e=>{
+ if(e.key!=='Delete'||e.repeat||e.isComposing||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return
+ if(!selected||!notes||!power.value||!$('preferences').hidden||document.querySelector('dialog[open]'))return
+ if(e.target.isContentEditable||e.target.closest('input,textarea,select:not(#noteDocuments)'))return
+ e.preventDefault();void deleteCurrent()
+})
+
+const richEditor=createNoteEditor({
+ busy:()=>editorBusy,
+ setBusy:value=>{editorBusy=value},
+ onChange:doc=>{
+  draftPreview=draftId===activeNote?{...note,...doc,scroll:0,scrolling:false}:newWindow({id:draftId,...doc})
+  dirty=true
  }
- const blocks=[{text:values.body},...values.blocks]
- editorBlocks.replaceChildren(...blocks.map((block,i)=>{
-  if(!block.image)return textArea(block.text,i===0)
-  const figure=document.createElement('figure')
-  figure.noteImage=block
-  const image=document.createElement('img')
-  image.src=block.data;image.alt=block.alt||'便签图片'
-  const remove=document.createElement('button')
-  remove.type='button';remove.textContent='✕';remove.setAttribute('aria-label','移除图片')
-  remove.onclick=()=>{figure.remove()}
-  figure.append(image,remove)
-  return figure
- }))
- for(const key of ['recipient','wish'])$(fields[key]).value=values[key]
- $('warning').textContent=''
+})
+editor.onclose=()=>{draftPreview=null;dirty=true}
+editor.onkeydown=e=>{
+ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'&&!e.isComposing){
+  e.preventDefault()
+  if(!editorBusy)editor.querySelector('button[value=save]').click()
+ }
 }
 function editNote(create=false){
  if(!noteReady||editor.open||editorBusy)return
  if(create&&windows.length>=maxWindows){setNotePanelOpen(true);$('noteStatus').textContent='请先关闭一个窗口。';return}
  draftId=create?crypto.randomUUID():activeNote
- populate(create?emptyNote:content())
- insertTarget=$('bodyText')
+ $('editorTitle').textContent=create?'新建便签':'编辑便签'
  setNotePanelOpen(false)
- editor.returnValue='';editor.showModal();$('bodyText').focus()
- $('editorScroll').scrollTop=0
+ editor.returnValue='';editor.showModal()
+ richEditor.populate(create?emptyNote:content(),note)
+ richEditor.focus()
 }
 $('editText').onclick=()=>editNote()
 $('newNote').onclick=()=>editNote(true)
-$('restore').onclick=()=>populate(note.quick?quickSample:sampleNote)
-editorBlocks.onfocusin=e=>{if(e.target.tagName==='TEXTAREA')insertTarget=e.target}
-$('pickPhoto').onclick=()=>$('photoFile').click()
-
-async function insertImages(files){
- if(!files.length||editorBusy)return
- editorBusy=true
- const area=insertTarget?.isConnected?insertTarget:editorBlocks.lastElementChild
- const index=Array.from(editorBlocks.children).indexOf(area)
- const from=area.selectionStart,to=area.selectionEnd
- try{
-  const images=await Promise.all(files.map(async file=>{
-   const image=await loadPhoto(file)
-   return {image,data:encodeImage(image),alt:file.name}
-  }))
-  if(!editor.open||!area.isConnected)return
-  const blocks=collectBlocks()
-  blocks.splice(index,1,{text:area.value.slice(0,from)},...images.flatMap((image,i)=>i?[{text:''},image]:[image]),{text:area.value.slice(to)})
-  const [{text:body},...rest]=blocks
-  populate({body,blocks:rest,recipient:$('to').value,wish:$('wish').value})
-  insertTarget=editorBlocks.children[index+images.length*2]
-  insertTarget.focus();insertTarget.setSelectionRange(0,0)
- }catch{$('warning').textContent='无法打开图片，请尝试 JPG、PNG 或 WebP。'}
- finally{editorBusy=false}
-}
-$('photoFile').onchange=e=>{
- const files=Array.from(e.target.files)
- e.target.value=''
- void insertImages(files)
-}
-editor.onpaste=e=>{
- const files=Array.from(e.clipboardData.files).filter(file=>file.type.startsWith('image/'))
- if(files.length){e.preventDefault();void insertImages(files)}
+$('restore').onclick=()=>{
+ if(editorBusy)return
+ richEditor.populate(note.quick?quickSample:sampleNote,note)
+ richEditor.focus()
 }
 editor.querySelector('form').onsubmit=async e=>{
  if(e.submitter?.value==='cancel')return
  e.preventDefault()
  if(editorBusy)return
- const [{text:body},...blocks]=collectBlocks()
  const original=documents.find(doc=>doc.id===draftId)
- const doc={id:draftId,body,blocks,recipient:$('to').value,wish:$('wish').value}
+ const doc={id:draftId,...richEditor.read()}
  const next=original?documents.map(item=>item===original?doc:item):[...documents,doc]
  editorBusy=true
  try{
@@ -1126,6 +1158,7 @@ selectBackground(galaxyBackground)
 $('darkScene').onclick=()=>selectBackground(0)
 $('colorScene').onclick=()=>selectBackground(1)
 function setNotesVisible(visible){
+ visible=visible&&windows.length>0
  $('showNoteWindow').checked=visible
  if(notes===visible)return
  notes=visible;dirty=true
@@ -1434,7 +1467,7 @@ function makeSnapshot(includeNote=true){
    note:{...(includeNote?{...content(),blocks:serializeBlocks(note.blocks),scroll:note.scroll}:emptyNote),x:note.x,y:note.y},
    ...(includeNote&&windows.length>1?{otherNotes:windows.slice(0,-1).map(win=>{
     const {id,...box}=geometry(win)
-    return {...box,body:win.body,recipient:win.recipient,wish:win.wish,blocks:serializeBlocks(win.blocks)}
+    return {...box,body:win.body,bodyStyle:win.bodyStyle,recipient:win.recipient,wish:win.wish,blocks:serializeBlocks(win.blocks)}
    })}:{}),
    screen:{powered:!!power.value,brightness:screenBrightness.value},
    player:{px,py,song,elapsed,playing},
@@ -1560,7 +1593,7 @@ function validateSnapshotState(snapshot){
   ['cameraDistance','referenceDistance','focusDistance','locked'].some(id=>camera[id]<=0||camera[id]>100000)||
   typeof camera.referenceFraming!=='boolean'||!['rotate','move'].includes(camera.mode)||
   (camera.tracked!==null&&!vector(camera.tracked))||
-  !finite(noteState,['x','y'])||!Object.keys(fields).every(key=>typeof noteState[key]==='string')||
+  !finite(noteState,['x','y'])||!fields.every(key=>typeof noteState[key]==='string')||
   !finite(screenState,['brightness'])||typeof screenState.powered!=='boolean'||
   !finite(player,['px','py','song','elapsed'])||!Number.isInteger(player.song)||player.song<0||player.song>=tracks.length||
   typeof player.playing!=='boolean'||player.elapsed<0||
@@ -1578,9 +1611,9 @@ async function restoreSnapshot(snapshot,{keepDocument=false}={}){
  const extra=keepDocument?[]:snapshot.scene.otherNotes??[]
  if(!Array.isArray(extra)||extra.length>=maxWindows||extra.some(win=>
    !['x','y','w','h','scroll'].every(k=>Number.isFinite(win?.[k]))||typeof win.quick!=='boolean'||
-   !Object.keys(fields).every(k=>typeof win[k]==='string')))throw Error('便签窗口数据无效。')
+   !fields.every(k=>typeof win[k]==='string')))throw Error('便签窗口数据无效。')
  const restored=await Promise.all(extra.map(async win=>{
-  const doc={id:crypto.randomUUID(),body:win.body,recipient:win.recipient,wish:win.wish,blocks:await loadBlocks(win.blocks)}
+  const doc={id:crypto.randomUUID(),body:win.body,bodyStyle:win.bodyStyle,recipient:win.recipient,wish:win.wish,blocks:await loadBlocks(win.blocks)}
   return {doc,win:layoutWindow(doc,win)}
  }))
  const legacyPhoto=snapshot.parameters.note.contentMode==='photo'?snapshot.images?.note:null
@@ -1593,7 +1626,7 @@ async function restoreSnapshot(snapshot,{keepDocument=false}={}){
   (snapshot.parameters.display.wallChoice==='6'&&!wallpaper))throw Error('快照缺少当前使用的图片。')
  if(exporting)throw Error('请等待视频导出结束。')
  if(!keepDocument){
-  const doc={id:crypto.randomUUID(),...Object.fromEntries(Object.keys(fields).map(key=>[key,noteState[key]])),blocks}
+  const doc={id:crypto.randomUUID(),bodyStyle:noteState.bodyStyle,...Object.fromEntries(fields.map(key=>[key,noteState[key]])),blocks}
   if(snapshot.parameters.note.contentMode==='photo'){
    doc.body=doc.recipient=doc.wish=''
    if(!doc.blocks.length){
@@ -1607,6 +1640,7 @@ async function restoreSnapshot(snapshot,{keepDocument=false}={}){
   documents=next
   windows=[...restored.map(item=>item.win),note]
   showDocument(doc)
+  selected=false
  }
  outerPhoto=outside;wallPhoto=wallpaper
  backdrops[6]?.forEach(texture=>texture.dispose());delete backdrops[6]
@@ -1805,9 +1839,8 @@ if(!cliRender){
    }catch{parameterStatus('无法载入本机参数。')}
   })(),
  ]).finally(()=>{
-  restoreWindows();refreshDocuments()
+  restoreWindows();selected=false;refreshDocuments()
   enableParameterButtons(true)
-  $('noteDocuments').disabled=$('editText').disabled=false
  })
 }
 
