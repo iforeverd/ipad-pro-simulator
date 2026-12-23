@@ -20,7 +20,7 @@ for(let [id,d] of Object.entries({
  settings:'M4 6h3m4 0h9M4 12h10m4 0h2M4 18h5m4 0h7M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M13 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',camera:'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',light:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',rotate:'M6 8H2V4 M2 8a10 7 0 1 1 0 8 M12 2v20',
  move:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',
  flip:'M12 2v20M8 5L2 7v10l6 2zM16 5l6 2v10l-6 2z',
- view:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 8h18M7 12h10M7 16h7',power:'M12 2v10M6 5a9 9 0 1 0 12 0',reset:'M3 10a9 9 0 1 1 2 8M3 4v6h6',full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+ view:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 8h18M7 12h10M7 16h7',power:'M12 2v10M6 5a9 9 0 1 0 12 0',reset:'M3 10a9 9 0 1 1 2 8M3 4v6h6',screenshot:'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
  minus:'M5 12h14',plus:'M5 12h14M12 5v14'
 })) $(id).insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>')
 const pi=Math.PI,clamp=T.MathUtils.clamp
@@ -104,7 +104,7 @@ function draw(date=new Date()){
  for(let sign of [-1,1]){c.save();c.translate(320+sign*123,218);c.scale(sign,1);triangle(-24,0,33);triangle(0,0,33);c.restore()}
  c.restore();tex.needsUpdate=true
 }
-const canvas=document.querySelector('canvas'),renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:true})
+const canvas=document.querySelector('canvas'),renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:true,preserveDrawingBuffer:true})
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(28,1,.85,120),pad=new T.Group()
 cam.position.z=18;scene.add(pad)
 function add(geo,mat,x=0,y=0,z=0,parent=pad){
@@ -1192,6 +1192,32 @@ $('exportSnapshot').onclick=()=>{
  }catch(error){$('snapshotStatus').textContent='保存失败。'+error.message}
 }
 
+$('screenshot').onclick=async()=>{
+ const button=$('screenshot')
+ try{
+  const image=document.createElement('canvas')
+  image.width=canvas.width;image.height=canvas.height
+  const context=image.getContext('2d')
+  // The WebGL canvas is transparent around the scene; composite it over the
+  // same dark backdrop so the downloaded PNG is opaque and opens everywhere.
+  const background=context.createRadialGradient(image.width*.48,image.height*.38,0,image.width*.48,image.height*.38,Math.max(image.width,image.height)*.72)
+  background.addColorStop(0,'#272932');background.addColorStop(.63,'#101116');background.addColorStop(1,'#08090c')
+  context.fillStyle=background;context.fillRect(0,0,image.width,image.height)
+  context.drawImage(canvas,0,0)
+  const blob=await new Promise(resolve=>image.toBlob(resolve,'image/png'))
+  if(!blob)throw Error('无法生成 PNG。')
+  const url=URL.createObjectURL(blob)
+  const link=document.createElement('a')
+  link.href=url;link.download='ipad-studio-'+Date.now()+'.png';link.click()
+  setTimeout(()=>URL.revokeObjectURL(url),30000)
+  button.title='截图已下载';button.classList.add('on')
+  setTimeout(()=>{button.title='屏幕截图';button.classList.remove('on')},1400)
+ }catch(error){
+  button.title='截图失败：'+error.message
+  console.error(error)
+ }
+}
+
 function validateSnapshotState(snapshot){
  const {camera,note:noteState,screen:screenState,player,cameraResponse}=snapshot.scene??{}
  const finite=(value,keys)=>keys.every(key=>Number.isFinite(value?.[key]))
@@ -1295,6 +1321,7 @@ async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock
  displayStatus.textContent='正在准备编码…'
  $('videoProgress').showModal()
  let encoder
+ let autoDownloaded=false
  try{
   if(trace&&!renderer.extensions.has('EXT_color_buffer_float'))throw Error('此设备不支持浮点路径追踪。')
   encoder=await createVideoExport({width,height,fps,codec:$('videoCodec').value,format})
@@ -1341,10 +1368,15 @@ async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock
     download.href=videoURL
     download.download='ipad-handheld-'+Date.now()+(format==='mp4'?'.mp4':'.webm')
     download.hidden=false
+    if(!cliRender){
+     download.click()
+     autoDownloaded=true
+    }
    }
   }
   const codecName=encoder.codec.startsWith('vp8')?'VP8':encoder.codec.startsWith('vp09')?'VP9':encoder.codec.startsWith('avc1')?'H.264':'当前编码器'
-  $('videoStatus').textContent=cancelVideo?'已取消导出。':'渲染完成（'+codecName+' 编码），可以保存视频。'
+  $('videoStatus').textContent=cancelVideo?'已取消导出。':
+   '渲染完成（'+codecName+' 编码），'+(autoDownloaded?'已自动下载。':'可以保存视频。')
  }catch(error){
   $('videoStatus').textContent='导出失败。'+error.message
   throw error

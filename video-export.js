@@ -140,10 +140,14 @@ export async function createVideoExport({width,height,fps,codec='auto',format='w
     get codec(){return config.codec},
     async write(canvas,index){
       if(encoderError)throw encoderError
-      await waitForCapacity()
       const timestamp=Math.round(index*1e6/fps)
       const frame=new VideoFrame(canvas,{timestamp,duration:Math.round((index+1)*1e6/fps)-timestamp,alpha:'discard'})
-      try{encoder.encode(frame,{keyFrame:index%(fps*2)===0})}finally{frame.close()}
+      try{
+        // Snapshot the canvas before waiting for encoder backpressure. The
+        // WebGL drawing buffer may be cleared while this task is suspended.
+        await waitForCapacity()
+        encoder.encode(frame,{keyFrame:index%(fps*2)===0})
+      }finally{frame.close()}
     },
     async finish(){
       await encoder.flush()
