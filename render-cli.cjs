@@ -11,6 +11,7 @@ const usage = `用法
 
 选项
   --name <文件名.webm>   默认使用快照文件名
+  --range <起始-结束>    只渲染该帧区间（0 起，不含结束），用于分段并行
   --browser <可执行文件> 使用指定的 Chrome 或 Chromium
   --software             使用 SwiftShader 软件 WebGL
   --help                 显示帮助
@@ -43,6 +44,13 @@ function outputExists(output){
 async function render(input,options) {
  const snapshot=JSON.parse((await readFile(input,'utf8')).replace(/^\uFEFF/,''))
  const viewport=snapshotViewport(snapshot)
+ if(options.range!==undefined){
+  const match=/^(\d+)-(\d+)$/.exec(options.range),frames=snapshot.output?.frames
+  if(!match||!Number.isInteger(frames))throw Error('--range 需要 起始-结束 形式，例如 0-26。')
+  const start=+match[1],end=+match[2]
+  if(start<0||end>frames||start>=end)throw Error('分段帧范围无效：需要落在 0-'+frames+' 内且起始小于结束。')
+  snapshot.output.frameRange=[start,end]
+ }
  const directory=path.resolve(options.out)
  const output=path.join(directory,outputName(input,options.name))
  const exists=await lstat(output).catch(error=>{if(error.code!=='ENOENT')throw error})
@@ -108,7 +116,7 @@ async function render(input,options) {
 async function main(){
  const {values,positionals}=parseArgs({
   allowPositionals:true,
-  options:{out:{type:'string'},name:{type:'string'},browser:{type:'string'},software:{type:'boolean'},help:{type:'boolean'}},
+  options:{out:{type:'string'},name:{type:'string'},range:{type:'string'},browser:{type:'string'},software:{type:'boolean'},help:{type:'boolean'}},
  })
  if(values.help){console.log(usage);return}
  if(positionals.length!==1||!values.out)throw Error(usage)

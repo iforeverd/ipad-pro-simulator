@@ -1090,12 +1090,13 @@ let cancelVideo=false
 let videoURL
 $('cancelVideo').onclick=()=>{cancelVideo=true}
 $('videoProgress').addEventListener('cancel',event=>{event.preventDefault();cancelVideo=true})
-async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock=Date.now()}={}){
+async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock=Date.now(),range=null}={}){
  if(exporting)throw Error('视频导出正在运行。')
  const duration=$('videoDuration')
  if(!duration.checkValidity())throw Error('视频时长无效。')
  const [width,height]=videoDimensions()
- const fps=+$('videoFPS').value,total=Math.round(fps*+duration.value)
+ const fps=+$('videoFPS').value,full=Math.round(fps*+duration.value)
+ const start=range?.start??0,end=range?.end??full,total=end-start
  const trace=$('videoRenderer').value==='trace',samples=+$('videoSamples').value
  const displayStatus=$('videoProgressText')
  const progressBar=$('videoProgressBar')
@@ -1124,7 +1125,7 @@ async function renderVideo({framing=currentVideoCrop(),handheldSeconds,wallClock
   for(let index=0;index<total&&!cancelVideo;index++){
    await yieldTask()
    if(cancelVideo)break
-   const time=index/fps
+   const time=(start+index)/fps
    frame(clock+time*1000,{trace,time:firstShakeTime+time,dt:index===0?0:1/fps,framing,date:new Date(wallClock+time*1000)})
    if(trace){
     startTrace(1)
@@ -1196,9 +1197,25 @@ if(cliRender){
   if(['left','top','width','height'].some(key=>!Number.isFinite(crop[key])||Math.abs(crop[key]-framing[key])>1e-5)){
    throw Error('快照中的裁切范围无效。')
   }
+  const range=output.frameRange
+  if(range!==undefined&&(!Array.isArray(range)||range.length!==2||
+   !range.every(Number.isInteger)||range[0]<0||range[0]>=range[1]||range[1]>output.frames)){
+   throw Error('快照中的分段帧范围无效。')
+  }
+  const start=range?range[0]:0,end=range?range[1]:output.frames
   const seconds=state.animation?.wallpaperSeconds
   if(+$('wallChoice').value===galaxyBackground){
    galaxyWallpaper.seek(Number.isFinite(seconds)&&seconds>=0?seconds:3.6,performance.now(),+$('frost').value)
+   // Advance the stateful wallpaper animation to the segment start so split
+   // renders match a single continuous render.
+   if(start>0){
+    const startClock=performance.now()
+    for(let i=0;i<start;i++)galaxyWallpaper.update(startClock+i*1000/fps,+$('frost').value,true,1/fps)
+   }
+  }
+  if(start>0&&playing){
+   elapsed+=start/fps
+   while(elapsed>=120){elapsed-=120;song=(song+1)%3}
   }
   // Restored scene state must be drawn even though the UI animation loop is disabled.
   dirty=true
@@ -1207,6 +1224,7 @@ if(cliRender){
   return renderVideo({framing,
    handheldSeconds:Number.isFinite(handheldSeconds)&&handheldSeconds>=0?handheldSeconds:0,
    wallClock:Number.isFinite(wallClock)?wallClock:Date.now(),
+   range:{start,end},
   })
  }
 }

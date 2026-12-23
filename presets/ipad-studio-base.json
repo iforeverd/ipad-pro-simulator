@@ -1,0 +1,138 @@
+{
+  "format": "ipad-studio-parameters",
+  "version": 1,
+  "savedAt": "2026-12-23T01:11:00.442Z",
+  "parameters": {
+    "display": {
+      "outside": "plain",
+      "follow": false,
+      "wallChoice": "7",
+      "brand": true,
+      "caption": true,
+      "showStatus": true,
+      "snowIcon": true,
+      "charge": true
+    },
+    "lighting": {
+      "int": "3",
+      "envAngle": "0",
+      "temp": "4000",
+      "tint": "0",
+      "night": true,
+      "warm": "32"
+    },
+    "camera": {
+      "preset": "48",
+      "iris": "2.8",
+      "focal": "48",
+      "aperture": "2.8",
+      "focusMode": "center",
+      "focus": "0",
+      "ev": "0",
+      "handheld": true,
+      "shakeStrength": "35",
+      "autoExposure": true,
+      "autoWhite": true,
+      "screenOutput": "125",
+      "autoScreen": false,
+      "lensGlow": "45",
+      "shutter": "60"
+    },
+    "note": {
+      "showNoteWindow": true,
+      "contentMode": "text",
+      "fit": "contain",
+      "styleSelect": "glass",
+      "paperW": "604",
+      "paperH": "764",
+      "transmit": "0",
+      "frost": "34",
+      "glassStrength": "68"
+    },
+    "render": {
+      "renderMode": "live",
+      "bounces": "5",
+      "spp": "32",
+      "traceScale": "1",
+      "ptFilter": "on",
+      "stage": "empty",
+      "quality": "2"
+    },
+    "video": {
+      "videoRatio": "3:4",
+      "videoSize": "720",
+      "videoFPS": "24",
+      "videoDuration": "2.6",
+      "videoRenderer": "live",
+      "videoSamples": "16",
+      "videoCodec": "auto"
+    }
+  },
+  "scene": {
+    "camera": {
+      "yaw": -0.13,
+      "pitch": -0.035,
+      "roll": 0.083,
+      "x": 0,
+      "y": 0,
+      "cameraDistance": 625.7053728038509,
+      "referenceDistance": 625.7053728038509,
+      "referenceFraming": false,
+      "focusDistance": 625.967054258705,
+      "locked": 625.7053728038509,
+      "tracked": null,
+      "mode": "rotate"
+    },
+    "note": {
+      "body": "ovo\n^ω^  •ᴗ<\n(∪ω∪)(≧∀≦)\n๑•ᴗ<๑ ≧▽≦๑>ᴗ•๑\n( •̀ᴗ•́ ) (〃•ᴗ•〃) (๑˘ᵕ˘๑)\n>ω<  ≫∪≪  ʕ•ᴗ•ʔ  >ω<  ʚ♡ɞ\n(=^–ω–^=)  (〃>ω<〃)  (= >ω< =)\nMerry\nChristmas\ntoyou",
+      "recipient": "署名 and 桃气泡泡",
+      "wish": "圣诞愉快 (≧▽≦)",
+      "x": 153.65000758814426,
+      "y": 191.23926988499926
+    },
+    "screen": {
+      "powered": true,
+      "brightness": 1.25
+    },
+    "player": {
+      "px": 480,
+      "py": 706,
+      "song": 0,
+      "elapsed": 0,
+      "playing": false
+    },
+    "cameraResponse": {
+      "autoGain": 1.156332298199575,
+      "whiteBalance": [
+        1.1242637768750208,
+        0.9394768261200492,
+        0.9629604960849419
+      ]
+    },
+    "animation": {
+      "wallpaperSeconds": 32.31300000000002,
+      "handheldSeconds": 90.2302
+    }
+  },
+  "output": {
+    "width": 720,
+    "height": 960,
+    "fps": 24,
+    "frames": 62,
+    "framing": {
+      "fullWidth": 1592,
+      "fullHeight": 868,
+      "width": 651,
+      "height": 868,
+      "left": 470.5,
+      "top": 0,
+      "x": 0,
+      "y": 0
+    }
+  },
+  "images": {
+    "outside": null,
+    "wallpaper": null,
+    "note": null
+  }
+}
