@@ -249,6 +249,11 @@ node shot-params.cjs shot.json --set light.int=80 --set light.temp=3200 --out sh
 
 > 无桌面环境的 Linux 服务器需要 `xvfb-run -a` 包装命令；无可用 GPU 时可加 `--software`
 > 使用 SwiftShader 软件渲染。
+>
+> Linux + NVIDIA GPU：`render-cli.cjs` 会自动检测内核驱动与图形库（`/opt/nvidia-gl` 或系统路径），
+> 以 ANGLE Vulkan 硬件后端渲染。若容器缺少图形库，可把与内核驱动版本匹配的
+> `libnvidia-gl-<版本>` 包（含 `libEGL_nvidia`、`libGLX_nvidia`、`nvidia_icd.json` 等）解压到
+> `/opt/nvidia-gl`（保留 `lib/x86_64-linux-gnu` 与 `share/` 目录结构）即可。
 
 ## 并行渲染（分段 + 拼接）
 

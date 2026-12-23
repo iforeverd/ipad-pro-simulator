@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-const {constants} = require('node:fs')
+const {constants, existsSync} = require('node:fs')
 const {readFile, lstat, mkdir, mkdtemp, realpath, copyFile, rm} = require('node:fs/promises')
 const path = require('node:path')
 const {pathToFileURL} = require('node:url')
@@ -45,6 +45,24 @@ function outputExists(output){
  return Error('输出文件已存在：'+output+'。请使用 --name 指定其他名称。')
 }
 
+// Use NVIDIA Vulkan when the GPU kernel module and matching user-space
+// graphics libraries are available (system install or /opt/nvidia-gl).
+function enableNvidiaVulkan(){
+ if(process.platform!=='linux'||!existsSync('/proc/driver/nvidia/version'))return null
+ for(const root of ['/opt/nvidia-gl','/usr']){
+  if(!existsSync(root+'/share/vulkan/icd.d/nvidia_icd.json')||
+   !existsSync(root+'/lib/x86_64-linux-gnu/libGLX_nvidia.so.0'))continue
+  if(root!=='/usr'){
+   const dir=root+'/lib/x86_64-linux-gnu'
+   process.env.LD_LIBRARY_PATH=[dir,process.env.LD_LIBRARY_PATH].filter(Boolean).join(':')
+   process.env.__EGL_VENDOR_LIBRARY_FILENAMES=root+'/share/glvnd/egl_vendor.d/10_nvidia.json'
+   process.env.VK_ICD_FILENAMES=root+'/share/vulkan/icd.d/nvidia_icd.json'
+  }
+  return root
+ }
+ return null
+}
+
 async function render(input,options) {
  const snapshot=JSON.parse((await readFile(input,'utf8')).replace(/^\uFEFF/,''))
  const viewport=snapshotViewport(snapshot)
@@ -70,8 +88,10 @@ async function render(input,options) {
  const partial=path.join(scratch,'encoded.'+format)
  let browser,progress
  try{
+  const nvidia=options.software?null:enableNvidiaVulkan()
   const args=options.software
    ?['--use-gl=angle','--use-angle=swiftshader-webgl','--enable-unsafe-swiftshader']
+   :nvidia?['--enable-gpu','--ignore-gpu-blocklist','--use-gl=angle','--use-angle=vulkan','--enable-features=Vulkan']
    :process.platform==='linux'?['--enable-gpu']:[]
   browser=await chromium.launch({
    channel:'chromium',executablePath:options.browser?path.resolve(options.browser):undefined,
