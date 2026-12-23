@@ -239,8 +239,10 @@ rear.rotation.order='YXZ';rear.rotation.y=pi;rear.rotation.z=-pi/2
 rear.position.z=-Z;pad.add(rear)
 const rearX=distance=>-B/2+distance*mm,rearY=distance=>A/2-distance*mm
 const platformHeight=1.78,platformCenter=(7.55+33.44)/2
+const platformOuterCenter=(4.32+35.76)/2,platformShift=(platformCenter-platformOuterCenter)*mm
 function cameraPlatform(){
  const outer=(35.76-4.32)/2,face=(33.44-7.55)/2
+  const shiftRate=platformShift/((outer-face)*mm)
  const edgeInset=outer-face-.12,edgeRise=platformHeight-.13
  const shoulder=new T.CubicBezierCurve(new T.Vector2(0,-.035),new T.Vector2(1.83,-.035),
   new T.Vector2(edgeInset,.69),new T.Vector2(edgeInset,edgeRise))
@@ -253,15 +255,18 @@ function cameraPlatform(){
  for(let ring=0;ring<profile.length;ring++){
   const {x:inset,y:rise}=profile[ring]
   const half=outer-inset,radius=7.0+outer-face-inset,corner=half-radius
+  const outerMix=Math.max(0,1-inset/(outer-face))
+  const shiftX=-platformShift*outerMix,shiftY=platformShift*outerMix
   const before=profile[Math.max(0,ring-1)],after=profile[Math.min(profile.length-1,ring+1)]
   const slope=after.clone().sub(before).normalize()
   for(let quadrant=0;quadrant<4;quadrant++){
    const cx=quadrant===0||quadrant===3?corner:-corner,cy=quadrant<2?corner:-corner
    for(let j=0;j<=cornerSegments;j++){
     const angle=(quadrant+j/cornerSegments)*pi/2
-    vertices.push((cx+radius*Math.cos(angle))*mm,(cy+radius*Math.sin(angle))*mm,rise*mm)
+    const sin=Math.sin(angle),cos=Math.cos(angle)
+    vertices.push((cx+radius*cos)*mm+shiftX,(cy+radius*sin)*mm+shiftY,rise*mm)
     if(ring===profile.length-1)normals.push(0,0,1)
-    else normals.push(slope.y*Math.cos(angle),slope.y*Math.sin(angle),slope.x)
+    else normals.push(slope.y*cos,slope.y*sin,slope.x+shiftRate*(sin-cos))
    }
   }
   if(ring===0)continue
@@ -1214,6 +1219,7 @@ async function restoreSnapshot(snapshot){
  if((snapshot.parameters.display.outside==='custom'&&!outside)||
   (snapshot.parameters.display.wallChoice==='6'&&!wallpaper))throw Error('快照缺少当前使用的图片。')
  if(exporting)throw Error('请等待视频导出结束。')
+ historyNotes.length=0
  const {camera,note:noteState,screen:screenState,player,cameraResponse}=snapshot.scene
  outerPhoto=outside;wallPhoto=wallpaper;note.image=photo
  backdrops[6]?.forEach(texture=>texture.dispose());delete backdrops[6]
