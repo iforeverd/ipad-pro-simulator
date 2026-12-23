@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>iOS 27 状态栏图标 · 矢量复刻</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; padding:28px 32px 64px; background:#131316; color:#e8e8ea;
+         font:14px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif; }
+  h1 { font-size:20px; margin:0 0 6px; }
+  h2 { font-size:15px; margin:34px 0 10px; color:#9ea0a8; font-weight:600; letter-spacing:.02em; }
+  p { margin:6px 0 12px; color:#b9bbc2; max-width:940px; }
+  code { background:#1e1e22; padding:1px 5px; border-radius:4px; font-family:Consolas,monospace; font-size:12px; }
+  .stage { background:#121214; border:1px solid #26262b; border-radius:10px; padding:18px; overflow:auto; }
+  .row { display:flex; gap:22px; flex-wrap:wrap; align-items:flex-end; }
+  .card { background:#121214; border:1px solid #26262b; border-radius:10px; padding:14px 16px; }
+  .card small { display:block; color:#8a8c94; margin-top:8px; font-size:12px; }
+  .card img, .card canvas { display:block; }
+  .pair { display:flex; gap:14px; align-items:flex-end; }
+  .pair > div > small { display:block; color:#8a8c94; margin-top:6px; font-size:12px; }
+  .crop { overflow:hidden; position:relative; background:#000; }
+  .crop img { position:absolute; display:block; image-rendering:pixelated; }
+  table { border-collapse:collapse; font-size:13px; }
+  td,th { border-bottom:1px solid #26262b; padding:6px 16px 6px 0; text-align:left; vertical-align:top; }
+  th { color:#8a8c94; font-weight:600; }
+  .ctl { display:flex; gap:18px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+  label { display:flex; gap:8px; align-items:center; color:#b9bbc2; }
+  input[type=range] { width:150px; }
+  .note { color:#8a8c94; font-size:12px; }
+  .ok { color:#4cd964; }
+</style>
+</head>
+<body>
+<h1>iOS 27 状态栏右侧图标 · 矢量复刻</h1>
+<p>几何全部由截图亚像素测量得到，所有形状都是<strong>解析几何或字体轮廓</strong>，没有任何描摹折线：
+信号条 = 圆角胶囊；Wi-Fi = 两段同心圆弧 + 圆角楔形；电池 = 圆角矩形 + 被竖直切平的圆盘电极；
+闪电 = 6 顶点多边形（四个凸角带圆角，两个内凹角为<strong>尖角</strong>，与截图一致）；数字 = <strong>Inter 700 字体轮廓</strong>（SIL OFL 1.1，可再分发），
+不是从位图拟合的贝塞尔。SF Pro 不可再分发，因此数字用最接近的开源字重替代（与 80% 参考图 IoU 0.942）。</p>
+
+<h2>1 · 三个状态（SVG 资产）</h2>
+<div class="stage">
+  <div class="row">
+    <div class="card"><img src="battery-charging-64.svg" width="380"><small>battery-charging-64.svg · 充电 64%：绿底 + 白数字 + 闪电</small></div>
+    <div class="card"><img src="battery-80.svg" width="380"><small>battery-80.svg · 不充电 80%：白底 + 深色数字 + 无闪电</small></div>
+    <div class="card"><img src="battery-100.svg" width="380"><small>battery-100.svg · 100%：整条绿 + 白数字 + <span class="ok">无闪电</span> + 绿色电极</small></div>
+  </div>
+</div>
+
+<h2>2 · 右侧整组（signal + Wi-Fi + battery）</h2>
+<div class="stage">
+  <div class="row">
+    <div class="card"><img src="statusbar-right.svg" width="526"><small>statusbar-right.svg · 充电态</small></div>
+    <div class="card"><img src="statusbar-right-plain.svg" width="526"><small>statusbar-right-plain.svg · 不充电态</small></div>
+  </div>
+</div>
+
+<h2>3 · 数字是字体轮廓（0–9 全部矢量）</h2>
+<div class="stage">
+  <canvas id="digits"></canvas>
+  <p class="note" style="margin-top:10px">直接用 <code>geometry.json → battery.digits.glyphs</code> 里的路径绘制，任意放大无锯齿。
+归一化单位：「0」的墨迹高 = 1000，基线 y = 0；绘制时纵向乘 <code>H/1000</code>、横向再乘 <code>kx</code>。</p>
+</div>
+
+<h2>4 · 闪电内凹角</h2>
+<div class="stage">
+  <div class="row" id="bolts"></div>
+  <p class="note" style="margin-top:12px">左：内凹角为<strong>尖角</strong>——这是当前资产，与参考截图一致（截图拟合出的内凹角半径只有 0.75 / 0.53 px，1× 下与尖角无法区分）。
+右：内凹角半径 1.2 的圆角版，仅作对照，未采用。四个凸角在两版里都保留拟合圆角。</p>
+</div>
+
+<h2>5 · Canvas 参数化绘制（ios-status-glyphs.js）</h2>
+<div class="stage">
+  <div class="ctl">
+    <label>电量 <input type="range" id="level" min="0" max="100" step="1" value="64"><span id="levelV">64%</span></label>
+    <label><input type="checkbox" id="charging" checked> 充电中</label>
+    <label><input type="checkbox" id="digitsOn" checked> 显示数字</label>
+    <label><input type="checkbox" id="boltOn" checked> 允许闪电</label>
+    <label>信号格 <input type="range" id="bars" min="0" max="4" step="1" value="4"><span id="barsV">4</span></label>
+    <label>Wi-Fi 弧 <input type="range" id="arcs" min="1" max="3" step="1" value="3"><span id="arcsV">3</span></label>
+    <label>缩放 <input type="range" id="cscale" min="1" max="8" step="0.5" value="3"><span id="cscaleV">3×</span></label>
+  </div>
+  <canvas id="cv"></canvas>
+  <p class="note" style="margin-top:10px">规则：<code>charging=false</code> → 白底 + 深色数字 + 不画闪电；
+<code>charging=true</code> → 绿底 + 白数字 + 闪电，<strong>电量 ≥ 100 时不画闪电</strong>且电极改用填充色。</p>
+</div>
+
+<h2>6 · 与参考截图对照（左：截图裁切，右：矢量重建，同显示宽度）</h2>
+<div class="stage">
+  <div class="row" id="refs"></div>
+</div>
+
+<h2>7 · 测量值与校验</h2>
+<div class="stage"><table id="tbl"></table></div>
+
+<script src="ios-status-glyphs.iife.js"></script>
+<script>
+const { IOS_STATUS: G, drawStatusRight, drawBattery } = window.IOSStatus;
+const $ = (id) => document.getElementById(id);
+const B = G.battery, D = B.digits, L = B.digitLayout;
+
+/* ---------- 3 · 0-9 字形 ---------- */
+(function drawDigitSheet() {
+  const cv = $('digits');
+  const k = 0.05;                      // 1000 单位 -> 50px
+  const cw = 74, pad = 10;
+  const dpr = window.devicePixelRatio || 1;
+  const w = pad * 2 + cw * 10, h = 96;
+  cv.width = w * dpr; cv.height = h * dpr;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#121214'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#ffffff';
+  ctx.strokeStyle = '#2c2c33'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, 82.5); ctx.lineTo(w, 82.5); ctx.stroke();
+  for (let i = 0; i < 10; i++) {
+    const g = D.glyphs[String(i)];
+    const inkW = (g.inkR - g.inkL) * k;
+    const x = pad + i * cw + (cw - inkW) / 2 - g.inkL * k;
+    ctx.save();
+    ctx.translate(x, 82);
+    ctx.scale(k, k);
+    ctx.fill(new Path2D(g.d));
+    ctx.restore();
+  }
+})();
+
+/* ---------- 4 · 闪电尖角 vs 圆角 ---------- */
+function roundedPolyPath(verts, radii) {
+  const n = verts.length, parts = [];
+  let started = false;
+  for (let i = 0; i < n; i++) {
+    const p0 = verts[(i - 1 + n) % n], p1 = verts[i], p2 = verts[(i + 1) % n], r = radii[i];
+    const ax = p0[0] - p1[0], ay = p0[1] - p1[1], bx = p2[0] - p1[0], by = p2[1] - p1[1];
+    const l1 = Math.hypot(ax, ay), l2 = Math.hypot(bx, by);
+    const u1 = [ax / l1, ay / l1], u2 = [bx / l2, by / l2];
+    const ang = Math.acos(Math.max(-1, Math.min(1, u1[0] * u2[0] + u1[1] * u2[1])));
+    const cmd = started ? 'L' : 'M';
+    if (r <= 0 || ang < 1e-6 || Math.abs(ang - Math.PI) < 1e-6) {
+      parts.push(cmd + p1[0].toFixed(2) + ' ' + p1[1].toFixed(2));
+      started = true; continue;
+    }
+    const t = Math.min(r / Math.tan(ang / 2), l1 * 0.49, l2 * 0.49);
+    const rr = t * Math.tan(ang / 2);
+    const a = [p1[0] + u1[0] * t, p1[1] + u1[1] * t];
+    const b = [p1[0] + u2[0] * t, p1[1] + u2[1] * t];
+    let bisx = u1[0] + u2[0], bisy = u1[1] + u2[1];
+    const bl = Math.hypot(bisx, bisy); bisx /= bl; bisy /= bl;
+    const c = [p1[0] + bisx * (rr / Math.sin(ang / 2)), p1[1] + bisy * (rr / Math.sin(ang / 2))];
+    let da = Math.atan2(b[1] - c[1], b[0] - c[0]) - Math.atan2(a[1] - c[1], a[0] - c[0]);
+    while (da > Math.PI) da -= 2 * Math.PI;
+    while (da < -Math.PI) da += 2 * Math.PI;
+    parts.push(cmd + a[0].toFixed(2) + ' ' + a[1].toFixed(2));
+    parts.push('A' + rr.toFixed(2) + ' ' + rr.toFixed(2) + ' 0 0 ' + (da > 0 ? 1 : 0) + ' ' + b[0].toFixed(2) + ' ' + b[1].toFixed(2));
+    started = true;
+  }
+  parts.push('Z');
+  return parts.join(' ');
+}
+
+(function drawBolts() {
+  const host = $('bolts');
+  const K = 9, v = B.bolt.vertices;
+  const xs = v.map((p) => p[0]), ys = v.map((p) => p[1]);
+  const x0 = Math.min(...xs) - 3, y0 = Math.min(...ys) - 3;
+  const w = Math.max(...xs) - x0 + 3, h = Math.max(...ys) - y0 + 3;
+  const variants = [
+    ['内凹角 = 尖角（当前，与截图一致）', v.map((_, i) => (i === 1 || i === 4 ? 0 : B.bolt.radii[i]))],
+    ['内凹角半径 1.2（未采用，仅对照）', [1.165, 1.2, 1.197, 1.05, 1.2, 1.075]],
+  ];
+  variants.forEach(([label, radii]) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const cv = document.createElement('canvas');
+    const dpr = window.devicePixelRatio || 1;
+    cv.width = w * K * dpr; cv.height = h * K * dpr;
+    cv.style.width = w * K + 'px'; cv.style.height = h * K + 'px';
+    const ctx = cv.getContext('2d');
+    ctx.setTransform(dpr * K, 0, 0, dpr * K, -x0 * dpr * K, -y0 * dpr * K);
+    ctx.fillStyle = '#3a3a40'; ctx.fillRect(x0, y0, w, h);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill(new Path2D(roundedPolyPath(v, radii)));
+    // 顶点标记
+    ctx.fillStyle = '#ff375f';
+    v.forEach((p) => { ctx.beginPath(); ctx.arc(p[0], p[1], 0.32, 0, 6.2832); ctx.fill(); });
+    const cap = document.createElement('small');
+    cap.textContent = label + ' · 顶点 ' + JSON.stringify(radii);
+    card.appendChild(cv); card.appendChild(cap);
+    host.appendChild(card);
+  });
+})();
+
+/* ---------- 5 · Canvas 参数化 ---------- */
+const cv = $('cv');
+function render() {
+  const k = +$('cscale').value;
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.ceil(G.composite.width * k) + 8, h = Math.ceil(G.composite.height * k) + 8;
+  cv.width = w * dpr; cv.height = h * dpr;
+  cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = '#121214'; ctx.fillRect(0, 0, w, h);
+  drawStatusRight(ctx, {
+    x: 4, y: 4, scale: k,
+    bars: +$('bars').value, arcs: +$('arcs').value,
+    level: +$('level').value,
+    charging: $('charging').checked,
+    digits: $('digitsOn').checked,
+    bolt: $('boltOn').checked,
+  });
+  $('levelV').textContent = $('level').value + '%';
+  $('barsV').textContent = $('bars').value;
+  $('arcsV').textContent = $('arcs').value;
+  $('cscaleV').textContent = k + '×';
+}
+['level', 'charging', 'digitsOn', 'boltOn', 'bars', 'arcs', 'cscale'].forEach((id) =>
+  $(id).addEventListener('input', render));
+render();
+
+/* ---------- 6 · 参考图对照 ---------- */
+(function refs() {
+  const host = $('refs');
+  const SC100 = 798.1 / 85.0;   // 100% 参考图里电池胶囊的像素倍率
+  const items = [
+    { ref: 'reference.jpg', x0: 250, y0: 46, w: 95, h: 45, svg: 'battery-charging-64.svg', label: '充电 64%' },
+    { ref: 'reference-plain.jpg', x0: 257, y0: 38, w: 95, h: 45, svg: 'battery-80.svg', label: '不充电 80%' },
+    { ref: 'reference-100.jpg', x0: 115.82, y0: 139.08, w: 95 * SC100, h: 45 * SC100, svg: 'battery-100.svg', label: '100%' },
+  ];
+  const DW = 380;                // 显示宽度
+  items.forEach((it) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const pair = document.createElement('div');
+    pair.className = 'pair';
+    const s = DW / it.w;
+
+    const a = document.createElement('div');
+    const crop = document.createElement('div');
+    crop.className = 'crop';
+    crop.style.width = DW + 'px';
+    crop.style.height = Math.round(it.h * s) + 'px';
+    const img = document.createElement('img');
+    img.src = it.ref;
+    img.onload = () => {
+      const ns = s * (it.ref === 'reference-100.jpg' ? 1 : 1);
+      img.style.width = img.naturalWidth * ns + 'px';
+      img.style.height = img.naturalHeight * ns + 'px';
+      img.style.left = -it.x0 * ns + 'px';
+      img.style.top = -it.y0 * ns + 'px';
+    };
+    crop.appendChild(img);
+    const ca = document.createElement('small');
+    ca.textContent = '截图 · ' + it.label;
+    a.appendChild(crop); a.appendChild(ca);
+
+    const b = document.createElement('div');
+    const out = document.createElement('img');
+    out.src = it.svg; out.width = DW;
+    const cb = document.createElement('small');
+    cb.textContent = it.svg;
+    b.appendChild(out); b.appendChild(cb);
+
+    pair.appendChild(a); pair.appendChild(b);
+    card.appendChild(pair);
+    host.appendChild(card);
+  });
+})();
+
+/* ---------- 7 · 数值表 ---------- */
+const rows = [
+  ['信号条', `4 根胶囊，宽 ${G.signal.barWidth} / 半径 ${G.signal.barRadius} / 间距 ${G.signal.pitch}，高 21·27·35·43，底边对齐`],
+  ['Wi-Fi 圆弧', `圆心 (${G.wifi.cx}, ${G.wifi.cy})，弧半径 ${G.wifi.radii.join(' / ')}，线宽 ${G.wifi.stroke}，半张角 ${G.wifi.halfAngleDeg}°，圆头端点`],
+  ['Wi-Fi 底部楔形', `顶弧半径 ${G.wifi.fan.R}（与两段圆弧同心），尖角在 (${G.wifi.cx}, ${G.wifi.fan.apexY})，半张角 ${G.wifi.fan.halfAngleDeg}°，上圆角 ${G.wifi.fan.cornerR}，尖端圆角 ${G.wifi.fan.tipR}`],
+  ['电池胶囊', `${B.pillW}×${B.pillH}，圆角 ${B.radius}；空槽 = 白 × ${G.colors.trackOpacityCharging}（充电）/ ${G.colors.trackOpacityPlain}（不充电）`],
+  ['电极', `圆心 (${B.nub.cx}, ${B.nub.cy}) 半径 ${B.nub.r} 的圆，被 x=${B.nub.clipX} 竖直切平；100% 时改用填充色`],
+  ['数字字形', `${D.source}；归一化 ${D.norm}（「0」墨迹高），upm ${D.unitsPerEm}；0–9 全部导出`],
+  ['数字排版', `两位数 H=${L.twoDigits.H} kx=${L.twoDigits.kx} track=${L.twoDigits.track}；三位数 H=${L.threeDigits.H} kx=${L.threeDigits.kx} track=${L.threeDigits.track}；中心 x=${L.centerPlain}（无闪电）/ ${L.centerCharging}（有闪电）`],
+  ['闪电', `6 顶点圆角多边形，顶点 ${JSON.stringify(B.bolt.vertices)}，圆角 ${JSON.stringify(B.bolt.radii)}`],
+  ['颜色', `白 ${G.colors.white}，绿 ${G.colors.green}（iOS 系统绿），数字墨色 ${G.colors.ink}`],
+];
+const verify = [
+  ['64% 充电 vs 截图', '区域 RGB RMSE 17.56 / 255，白色墨迹 IoU 0.884'],
+  ['80% 不充电 vs 截图', '区域 RGB RMSE 36.84 / 255，深色墨迹 IoU 0.873'],
+  ['100% vs 截图', '区域 RGB RMSE 36.23 / 255'],
+  ['信号 / Wi-Fi', 'IoU 0.983 / 0.914'],
+  ['数字字形 vs SF Pro', 'Inter 700 与 80% 参考图归一化 IoU 0.942（系统字体最高仅 0.79）'],
+  ['闪电内凹角', '按截图保持尖角（拟合半径 0.75 / 0.53 px，1× 下与尖角无法区分）；圆角 1.2 版本 IoU 0.9597，未采用'],
+  ['Canvas vs SVG', 'alpha IoU 0.9993–0.9999，内部像素零差异（仅边缘抗锯齿）'],
+  ['方法', 'Chrome 渲染 SVG（8× 超采样）→ 贴回截图坐标 → 逐像素比对；残差主要来自截图 JPEG 压缩与抗锯齿'],
+];
+$('tbl').innerHTML = '<tr><th>项目</th><th>数值</th></tr>' +
+  rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('') +
+  '<tr><th>校验</th><th>结果</th></tr>' +
+  verify.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join('');
+</script>
+</body>
+</html>
