@@ -64,10 +64,19 @@ node shot-params.cjs shot.json --x 0.15 --y -0.1 --out shot-closeup.json
 | `follow` | 布尔 | 背景是否跟随环境光 |
 | `wallChoice` | `7` 星河圣诞树 / `3` 纯黑 / `2` 初雪 / `0` 深色代码 / `1` 流光 / `4` 城市夜景 / `5` 暮色山峦 / `6` 本地照片 | 屏幕壁纸；`6` 需 `images.wallpaper` |
 | `brand` | 布尔 | 左上角机型标注 |
-| `caption` | 布尔 | 屏幕左上角标题或时间 |
-| `showStatus` | 布尔 | 右上角状态栏 |
-| `snowIcon` | 布尔 | 雪花图标 |
-| `charge` | 布尔 | 显示充电中 |
+| `caption` | 布尔 | 屏幕左上角应用标题（玻璃窗样式显示“备忘录”） |
+| `showStatus` | 布尔 | 状态栏总开关（左侧时间日期与右侧图标） |
+| `statusTime` | 布尔 | 状态栏显示时间 |
+| `statusDate` | 布尔 | 状态栏显示日期 |
+| `statusFollow` | 布尔 | 时间与日期跟随系统；关闭时使用 `statusClock` / `statusDay` |
+| `statusClock` | `HH:MM`（如 `09:41`） | 固定时间，`statusFollow=false` 时生效 |
+| `statusDay` | `YYYY-MM-DD`（如 `2025-04-01`） | 固定日期，`statusFollow=false` 时生效 |
+| `wifiIcon` | 布尔 | 显示 Wi-Fi 图标 |
+| `batteryPercent` | 布尔 | 显示电量百分比 |
+| `batteryIcon` | 布尔 | 显示电池图标 |
+| `batteryLevel` | 0–100 | 电量，决定电池填充与百分比文字 |
+| `snowIcon` | 布尔 | 雪花装饰图标（默认关闭） |
+| `charge` | 布尔 | 显示充电中（电池变绿并叠加闪电） |
 
 ### lighting：环境光
 

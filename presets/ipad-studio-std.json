@@ -8,10 +8,19 @@
       "follow": false,
       "wallChoice": "7",
       "brand": true,
-      "caption": true,
+      "caption": false,
       "showStatus": true,
-      "snowIcon": true,
-      "charge": true
+      "statusTime": true,
+      "statusDate": true,
+      "statusFollow": false,
+      "statusClock": "09:41",
+      "statusDay": "2025-04-01",
+      "wifiIcon": true,
+      "batteryPercent": true,
+      "batteryIcon": true,
+      "batteryLevel": "100",
+      "charge": false,
+      "snowIcon": false
     },
     "lighting": {
       "int": "3",

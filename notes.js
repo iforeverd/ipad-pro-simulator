@@ -48,31 +48,82 @@ function glyph(name,x,y,w,h,color=white){
  }
  c.restore()
 }
-export function status(ctx){
- if(!note.showStatus)return
- ctx.save();ctx.translate(1485,27);ctx.lineJoin=ctx.lineCap='round'
- ctx.strokeStyle=ctx.fillStyle='#fff'
- if(note.snowIcon){
-  ctx.save();ctx.lineWidth=1.85
-  const spoke=new Path2D('M0 0V-9.6M-3.1 -7.4L0 -4.5 3.1 -7.4M0 -3.4L2.95 -1.7')
-  for(let i=0;i<6;i++){ctx.stroke(spoke);ctx.rotate(Math.PI/3)}
+const statusFont='600 17px -apple-system,"SF Pro Text","Segoe UI","Microsoft YaHei",sans-serif'
+const percentFont='400 18px -apple-system,"SF Pro Text","Segoe UI",sans-serif'
+const battery={w:27.5,h:15,capW:3.2,capH:6.4,gap:1.2,stroke:1.45,r:4.5,inset:1.9}
+function clockParts(now){
+ let hours,minutes,day
+ if(note.statusFollow){
+  hours=now.getHours();minutes=now.getMinutes();day=now
+ }else{
+  const [h,m]=(note.statusClock||'09:41').split(':')
+  hours=Number(h)||0;minutes=Number(m)||0
+  const [y,mo,d]=(note.statusDay||'2025-04-01').split('-').map(Number)
+  day=new Date(y,mo-1,d)
+ }
+ return {
+  time:String(hours).padStart(2,'0')+':'+String(minutes).padStart(2,'0'),
+  date:(day.getMonth()+1)+'月'+day.getDate()+'日周'+'日一二三四五六'[day.getDay()],
+ }
+}
+// iPadOS status bar glyphs, drawn from geometry to match the system icons (SF Symbols are proprietary and not embedded).
+function wifiGlyph(ctx,xRight,cy){
+ const cx=xRight-8.45,base=cy+4.65
+ ctx.save();ctx.lineWidth=1.75;ctx.lineCap=ctx.lineJoin='round'
+ for(const r of [10.05,6.7,3.3]){ctx.beginPath();ctx.arc(cx,base,r,Math.PI*1.261,Math.PI*1.739);ctx.stroke()}
+ ctx.beginPath();ctx.arc(cx,base-1.15,1.4,0,Math.PI*2);ctx.fill()
+ ctx.restore()
+}
+function batteryGlyph(ctx,xRight,cy){
+ const {w,h,capW,capH,gap,stroke,r,inset}=battery
+ const x=xRight-w-capW-gap,y=cy-h/2
+ ctx.save()
+ // cap
+ ctx.fillStyle='#ffffff6e';ctx.beginPath();ctx.roundRect(x+w+gap,cy-capH/2,capW,capH,1.5);ctx.fill()
+ // outline
+ ctx.strokeStyle='#ffffff80';ctx.lineWidth=stroke
+ ctx.beginPath();ctx.roundRect(x+stroke/2,y+stroke/2,w-stroke,h-stroke,r-stroke/2);ctx.stroke()
+ // fill
+ const level=Math.min(100,Math.max(0,+note.batteryLevel||0))/100
+ if(level>0){
+  const ix=x+inset,iy=y+inset,iw=w-inset*2,ih=h-inset*2,fw=iw*level
+  ctx.fillStyle=note.charge?'#34c759':'#ffffff'
+  ctx.beginPath();ctx.roundRect(ix,iy,fw,ih,Math.min(3,ih/2,fw/2));ctx.fill()
+ }
+ // charging bolt
+ if(note.charge){
+  ctx.save();ctx.translate(x+w/2,cy);ctx.fillStyle='#fff'
+  ctx.fill(new Path2D('M1.8 -5.3 -2.7 .4H-.4L-1.4 5.3 3 -.9H.6Z'))
   ctx.restore()
  }
- // Three solid fan segments; the innermost one closes at the tip.
- ctx.translate(27,0)
- ctx.fill(new Path2D('M-12 -4.2Q0 -14.6 12 -4.2Q12.7 -3.6 12 -2.9L10 -0.9Q9.5 -.4 8.9 -.9Q0 -8.5 -8.9 -.9Q-9.5 -.4 -10 -.9L-12 -2.9Q-12.7 -3.6 -12 -4.2Z M-7.7 0Q0 -6.6 7.7 0Q8.3 .6 7.7 1.2L5.7 3.3Q5.2 3.8 4.6 3.3Q0 -.5 -4.6 3.3Q-5.2 3.8 -5.7 3.3L-7.7 1.2Q-8.3 .6 -7.7 0Z M-3.6 4.6Q0 1.6 3.6 4.6Q4.1 5.1 3.5 5.7L.7 8.6Q0 9.2 -.7 8.6L-3.5 5.7Q-4.1 5.1 -3.6 4.6Z'))
- ctx.translate(19,-10.5)
- ctx.beginPath();ctx.roundRect(0,0,41,21,6.2)
- ctx.fillStyle='#ffffff4d';ctx.fill()
- ctx.save();ctx.clip();ctx.fillStyle=note.charge?'#39cf5a':'#fff'
- ctx.fillRect(0,0,30.34,21);ctx.restore()
- ctx.fillStyle='#ffffff88';ctx.fill(new Path2D('M42.7 7Q47.5 10.5 42.7 14Z'))
- ctx.fillStyle=note.charge?'white':'#111'
- ctx.font='700 17px Arial';ctx.textAlign='center';ctx.fillText('74',note.charge?14.7:18,16.6)
- if(note.charge){
-  const bolt=new Path2D('M35.8 -.6L27.3 11.7H32L30.2 21.7 39 8.7H34.1Z')
-  ctx.strokeStyle='#212322';ctx.lineWidth=2.25;ctx.stroke(bolt);ctx.fill(bolt)
+ ctx.restore()
+}
+function snowGlyph(ctx,x,cy){
+ ctx.save();ctx.translate(x,cy);ctx.lineWidth=1.85
+ const spoke=new Path2D('M0 0V-9.6M-3.1 -7.4L0 -4.5 3.1 -7.4M0 -3.4L2.95 -1.7')
+ for(let i=0;i<6;i++){ctx.stroke(spoke);ctx.rotate(Math.PI/3)}
+ ctx.restore()
+}
+export function status(ctx,now=new Date(),{left=true}={}){
+ if(!note.showStatus)return
+ ctx.save();ctx.strokeStyle='#fff';ctx.fillStyle='#fff';ctx.lineJoin='round';ctx.lineCap='round'
+ const baseline=24.5,cy=18.3
+ if(left&&(note.statusTime||note.statusDate)){
+  const {time,date}=clockParts(now)
+  ctx.textAlign='left';ctx.textBaseline='alphabetic';ctx.font=statusFont
+  let x=29.5
+  if(note.statusTime){ctx.fillText(time,x,baseline);x+=ctx.measureText(time).width+14}
+  if(note.statusDate)ctx.fillText(date,x,baseline)
  }
+ let x=layoutWidth-31.5
+ if(note.batteryIcon){batteryGlyph(ctx,x,cy);x-=battery.w+battery.capW+battery.gap+4}
+ if(note.batteryPercent){
+  ctx.textAlign='right';ctx.textBaseline='alphabetic';ctx.font=percentFont
+  const pct=Math.round(Math.min(100,Math.max(0,+note.batteryLevel||0)))+'%'
+  ctx.fillText(pct,x,baseline);x-=ctx.measureText(pct).width+5
+ }
+ if(note.wifiIcon){wifiGlyph(ctx,x,cy);x-=17+10}
+ if(note.snowIcon)snowGlyph(ctx,x-9.7,cy)
  ctx.restore()
 }
 
@@ -90,7 +141,7 @@ function lines(body){
  }
  c.restore();return wrapped
 }
-const note={caption:true,showStatus:true,snowIcon:true,charge:true,quick:true,body:sample,lines,x:90,y:174,w:724,h:788,texture,recipient:'署名 and 署名',wish:'圣诞愉快 (≧▽≦)',draw}
+const note={caption:false,showStatus:true,statusTime:true,statusDate:true,statusFollow:true,statusClock:'09:41',statusDay:'2025-04-01',wifiIcon:true,batteryPercent:true,batteryIcon:true,batteryLevel:100,snowIcon:false,charge:false,quick:true,body:sample,lines,x:90,y:174,w:724,h:788,texture,recipient:'署名 and 署名',wish:'圣诞愉快 (≧▽≦)',draw}
 export default note
 function background(){
  c.save();c.lineCap=c.lineJoin='round'
@@ -114,7 +165,6 @@ function localWindow(){
  c.translate(note.x,note.y);c.scale(note.unit,note.unit)
 }
 function quickNote(now){
- if(note.caption)text(now.toTimeString().slice(0,5)+'   '+now.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'short'}),30,34,17,600,'left')
  rect(665,1176,270,8,4,'#fffc')
  localWindow()
  const dx=note.w/note.unit-724,dy=note.h/note.unit-788
@@ -156,7 +206,7 @@ function draw(now=new Date(),canUndo=false){
  if(note.photo)photo()
  else if(note.quick)quickNote(now)
  else{
- if(note.caption)text('备忘录',30,37,24,650,'left')
+ if(note.caption)text('备忘录',30,note.showStatus&&(note.statusTime||note.statusDate)?56:37,24,650,'left')
  localWindow()
  const dx=note.w/note.unit-604,dy=note.h/note.unit-764
 
@@ -177,7 +227,7 @@ function draw(now=new Date(),canUndo=false){
  glyph('compose',541,701.7,27.3,26.5)
  c.restore();c.translate(dx/2,dy/2);drawTree()
  }
- c.restore();status(c)
+ c.restore();status(c,now)
  c.save();c.translate(note.x+note.w,note.y+note.h);c.scale(note.unit,note.unit)
  c.lineCap='round';path('M-34 -8C-21 -11 -11 -21 -8 -34',5,'#fffffff0')
  c.restore();texture.needsUpdate=true

@@ -80,7 +80,7 @@ function draw(date=new Date()){
  const d=date
  c.shadowColor="#0e123f55";c.shadowBlur=24;label(d.toLocaleDateString('zh-CN',{month:'long',day:'numeric',weekday:'long'}),800,166,37)
  label(d.toTimeString().slice(0,5),800,365,234,600,'center','#e8ecff')
- c.shadowBlur=0;status(c)
+ c.shadowBlur=0;status(c,date,{left:false})
  box(650,1174,300,9,5,'#fffffff0')
  c.save();c.translate(px,py)
  c.shadowColor='#0006';c.shadowBlur=40;c.shadowOffsetY=15;box(0,0,640,280,54,'#1114');c.shadowColor='transparent'
@@ -728,9 +728,26 @@ window.addEventListener('keydown',e=>{
 })
 $('brand').onchange=()=>document.querySelector('header strong').hidden=!$('brand').checked
 $('follow').onchange=lightChanged
-for(const id of ['caption','showStatus','snowIcon','charge']){
- $(id).onchange=()=>{note[id]=$(id).checked;dirty=true}
+const statusSwitches=['caption','showStatus','statusTime','statusDate','statusFollow','wifiIcon','batteryPercent','batteryIcon','charge','snowIcon']
+function syncClockInputs(){
+ const follow=$('statusFollow').checked
+ $('statusClock').disabled=$('statusDay').disabled=follow
+ $('clockFields').classList.toggle('disabled',follow)
 }
+for(const id of statusSwitches){
+ note[id]=$(id).checked
+ $(id).onchange=()=>{note[id]=$(id).checked;syncClockInputs();dirty=true}
+}
+syncClockInputs()
+function clockInputChanged(){
+ if(!$('statusClock').value)$('statusClock').value='09:41'
+ if(!$('statusDay').value)$('statusDay').value='2025-04-01'
+ note.statusClock=$('statusClock').value;note.statusDay=$('statusDay').value;dirty=true
+}
+$('statusClock').onchange=$('statusDay').onchange=clockInputChanged
+note.statusClock=$('statusClock').value;note.statusDay=$('statusDay').value
+$('batteryLevel').oninput=()=>{note.batteryLevel=+$('batteryLevel').value;$('batteryValue').textContent=note.batteryLevel+'%';dirty=true}
+note.batteryLevel=+$('batteryLevel').value
 $('styleSelect').onchange=styleNote
 styleNote()
 function presetChanged(){
@@ -1261,7 +1278,8 @@ async function restoreSnapshot(snapshot){
  for(const key of Object.keys(fields))note[key]=noteState[key]
  note.x=Math.max(6,noteState.x);note.y=Math.max(55,noteState.y)
  sizeNote(noteWidth,noteHeight);setNotesVisible(noteVisible)
- for(const id of ['brand','caption','showStatus','snowIcon','charge'])$(id).onchange()
+ for(const id of statusSwitches)$(id).onchange()
+ $('statusClock').onchange();$('batteryLevel').oninput()
  $('transmit').oninput();$('glassStrength').oninput()
  $('readF').textContent=$('frost').value+' px'
  selectBackground(+$('wallChoice').value)
