@@ -329,11 +329,8 @@ function drawWindow(note,front){
  c.restore();c.restore()
  }
  c.restore()
- if(front){
-  c.save();c.translate(note.x+note.w,note.y+note.h);c.scale(note.unit,note.unit)
-  c.lineCap='round';path('M-38 -8A37.66 37.66 0 0 0 -8 -38',6,'#fffffff0')
-  c.restore()
- }
+ // The resize grip is drawn analytically in the composite shader (composite.glsl)
+ // so it stays crisp when the panel is magnified.
  c=contentCtx
  c.save();c.lineCap=c.lineJoin='round';localWindow(note);drawContent(note);c.restore()
  c=inkCtx

@@ -309,6 +309,18 @@ vec3 composeNoteBackdrop(){
   rgb=buttonPart(tools,sheet,rgb,vec2(125.,722.),81.,30.,at,shadowBand,0.);
   rgb=buttonPart(tools,sheet,rgb,vec2(559.,719.),0.,30.,at,shadowBand,0.);
  }
+ // Resize grip on the front sheet: analytic arc concentric with the 52pt corner,
+ // shaded in screen space so it stays crisp under zoom and perspective.
+ if(frontWindow){
+  const float gripR=45.0, gripHW=2.2, gripA0=0.29670597, gripA1=1.27409035;
+  vec2 pass=q-(halfBox-vec2(52.));
+  float radius=length(pass), ang=atan(pass.y,pass.x);
+  float snapped=clamp(ang,gripA0,gripA1);
+  float d=abs(radius-gripR);
+  if(ang<gripA0||ang>gripA1)d=length(pass-gripR*vec2(cos(snapped),sin(snapped)));
+  float gripCov=clamp((gripHW-d)/at+.5,0.,1.);
+  rgb=mix(rgb,vec3(1.),gripCov*.94);
+ }
  return rgb;
 }
 // Canvas text coverage is premultiplied in display space. Composite the
