@@ -20,6 +20,32 @@ function path(d,width=3,color=white){
  if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke(p)}
  else{c.fillStyle=color;c.fill(p)}
 }
+// Toolbar glyphs: Ionicons v8.1.1 (MIT, © 2015-present Ionic) and Phosphor Icons v2.1.1 Bold (MIT, © 2023 Phosphor Icons).
+// Each entry: [viewBox, [x, y, w, h] visual bounds incl. stroke, ...parts]; a string part is filled, [strokeWidth, d] is stroked.
+const glyphs={
+ back:[512,[160,88,192,336],[48,"M328 112 184 256l144 144"]],
+ undo:[256,[20,28,216,184],"M236,144a68.07,68.07,0,0,1-68,68H80a12,12,0,0,1,0-24h88a44,44,0,0,0,0-88H61l27.52,27.51a12,12,0,0,1-17,17l-48-48a12,12,0,0,1,0-17l48-48a12,12,0,1,1,17,17L61,76H168A68.08,68.08,0,0,1,236,144Z"],
+ share:[512,[80,32,352,448],[32,"M336 192h40a40 40 0 0 1 40 40v192a40 40 0 0 1-40 40H136a40 40 0 0 1-40-40V232a40 40 0 0 1 40-40h40M336 128l-80-80-80 80M256 321V48"]],
+ more:[512,[48,208,416,96],"M208 256a48 48 0 1 0 96 0a48 48 0 1 0 -96 0Z","M368 256a48 48 0 1 0 96 0a48 48 0 1 0 -96 0Z","M48 256a48 48 0 1 0 96 0a48 48 0 1 0 -96 0Z"],
+ moreCircle:[512,[48,48,416,416],"M230 256a26 26 0 1 0 52 0a26 26 0 1 0 -52 0Z","M320 256a26 26 0 1 0 52 0a26 26 0 1 0 -52 0Z","M140 256a26 26 0 1 0 52 0a26 26 0 1 0 -52 0Z",[32,"M448 256c0-106-86-192-192-192S64 150 64 256s86 192 192 192 192-86 192-192Z"]],
+ checklist:[512,[48,112,416,288],[32,"M160 144h288M160 256h288M160 368h288"],[32,"M64 144a16 16 0 1 0 32 0a16 16 0 1 0 -32 0Z"],[32,"M64 256a16 16 0 1 0 32 0a16 16 0 1 0 -32 0Z"],[32,"M64 368a16 16 0 1 0 32 0a16 16 0 1 0 -32 0Z"]],
+ paperclip:[256,[28,24,188.1,212],"M212.48,136.49l-82.06,82a60,60,0,0,1-84.85-84.88l98.16-97.89a40,40,0,0,1,56.56,56.59l-.17.16-95.8,92.22a12,12,0,1,1-16.64-17.3l95.71-92.12a16,16,0,0,0-22.7-22.56L62.53,150.57a36,36,0,0,0,50.93,50.91l82.06-82a12,12,0,0,1,17,17Z"],
+ markup:[256,[20,20,216,216],"M204.37,51.59A108,108,0,1,0,236,128,108.11,108.11,0,0,0,204.37,51.59ZM140,136H116V111.39l24-12Zm-40,71.25V160h56v47.25a84.73,84.73,0,0,1-56,0Zm87.4-19.84a84.53,84.53,0,0,1-7.4,6.55V156a20,20,0,0,0-16-19.6V80a12,12,0,0,0-17.37-10.73l-48,24A12,12,0,0,0,92,104v32.41A20,20,0,0,0,76,156v38a84.53,84.53,0,0,1-7.4-6.55,84,84,0,1,1,118.8,0Z"],
+ compose:[512,[48,48,416,416],[32,"M384 224v184a40 40 0 0 1-40 40H104a40 40 0 0 1-40-40V168a40 40 0 0 1 40-40h167.48"],"M459.94 53.25a16.06 16.06 0 0 0-23.22-.56L424.35 65a8 8 0 0 0 0 11.31l11.34 11.32a8 8 0 0 0 11.34 0l12.06-12c6.1-6.09 6.67-16.01.85-22.38M399.34 90 218.82 270.2a9 9 0 0 0-2.31 3.93L208.16 299a3.91 3.91 0 0 0 4.86 4.86l24.85-8.35a9 9 0 0 0 3.93-2.31L422 112.66a9 9 0 0 0 0-12.66l-9.95-10a9 9 0 0 0-12.71 0"],
+ grid:[512,[32,32,448,448],[32,"M68 48H204A20 20 0 0 1 224 68V204A20 20 0 0 1 204 224H68A20 20 0 0 1 48 204V68A20 20 0 0 1 68 48Z"],[32,"M308 48H444A20 20 0 0 1 464 68V204A20 20 0 0 1 444 224H308A20 20 0 0 1 288 204V68A20 20 0 0 1 308 48Z"],[32,"M68 288H204A20 20 0 0 1 224 308V444A20 20 0 0 1 204 464H68A20 20 0 0 1 48 444V308A20 20 0 0 1 68 288Z"],[32,"M308 288H444A20 20 0 0 1 464 308V444A20 20 0 0 1 444 464H308A20 20 0 0 1 288 444V308A20 20 0 0 1 308 288Z"]]
+}
+// Fit the glyph's visual bounds into the box (x, y, w, h), preserving aspect ratio and centering.
+function glyph(name,x,y,w,h,color=white){
+ const [vb,[bx,by,bw,bh],...parts]=glyphs[name]
+ const k=Math.min(w/bw,h/bh)
+ c.save();c.translate(x+(w-bw*k)/2-bx*k,y+(h-bh*k)/2-by*k);c.scale(k,k)
+ c.fillStyle=c.strokeStyle=color;c.lineCap=c.lineJoin='round'
+ for(const p of parts){
+  if(typeof p==='string')c.fill(new Path2D(p))
+  else{c.lineWidth=p[0];c.stroke(new Path2D(p[1]))}
+ }
+ c.restore()
+}
 export function status(ctx){
  if(!note.showStatus)return
  ctx.save();ctx.translate(1485,27);ctx.lineJoin=ctx.lineCap='round'
@@ -93,16 +119,12 @@ function quickNote(now){
  rect(337+dx/2,14,50,6,3,'#ffffff61')
  text('完成',25,67,26,600,'left')
  c.save();c.translate(dx,0)
- for(let i=0;i<4;i++){
-  c.beginPath();c.roundRect(511+(i%2)*17,42+17*Math.floor(i/2),12.5,12.5,2.5);c.lineWidth=3;c.strokeStyle=white;c.stroke()
- }
- c.beginPath();c.arc(595,57,16,0,2*Math.PI);c.stroke()
- for(let i=-1;i<=1;i++)rect(593+i*8,55,4.5,4.5,3,white)
- path('M673 44H659Q653 44 653 50V66Q653 72 659 72H676Q682 72 682 66V54M665 60L684 41M665 60L664 63 667 62',3.4)
+ glyph('grid',509.5,40,32.5,32.5)
+ glyph('moreCircle',577.5,39.5,35,35)
+ glyph('compose',652,40,33,33)
  c.translate(0,dy)
  rect(642,705,54,54,27,'#ffffff26')
- c.beginPath();c.arc(669,732,17,0,Math.PI*2);c.strokeStyle=white;c.lineWidth=3;c.stroke()
- path('M659 745L669 720 679 745M665 734H673M667 738V746H671V738',2.6)
+ glyph('markup',652,715,34,34)
  c.restore();c.translate(dx/2,dy/2)
  const tree=note.body===sample
  if(tree){
@@ -138,21 +160,18 @@ function draw(now=new Date(),canUndo=false){
 
  ;['#ff8277','#ffce66','#b4d965'].forEach((color,i)=>rect(41+16*i,47,11,11,6,color))
 
- path('M162 39L149 52 162 65',4.8)
+ glyph('back',148,39,15,26)
  c.save();c.translate(dx,0)
- if(canUndo)path('M363 41L353 50 363 59M353 50H369C386 50 386 68 371 68H366',3.6)
- path('M449 48H447Q442 48 442 53V65Q442 70 447 70H466Q471 70 471 65V53Q471 48 466 48H464M456.5 59V34M448 42L456.5 34 465 42',3.5)
- for(let i=0;i<3;i++)rect(533+i*12,48.5,7,7,3.5,white)
+ if(canUndo)glyph('undo',352,35,35,30)
+ glyph('share',442,34,29,36)
+ glyph('more',533,47.5,37,9)
 
  c.restore();c.save();c.translate(0,dy)
- rect(42,700,13,13,6.5,white)
- path('M45.5 706.5L48 709 52 704.5',1.65,'#23262d')
- path('M62 706.5H78M62 724.5H78M54 724.5A5.5 5.5 0 1 1 43 724.5A5.5 5.5 0 1 1 54 724.5',3.2)
- path('M157 714L145 726C135 736 123 724 132 715L146 701C153 694 163 703 156 710L143 723C139 727 134 722 138 718L149 707',3.2)
- path('M247 716A15 15 0 1 1 217 716A15 15 0 1 1 247 716M225 726L228 715 232 706 236 715 239 726M228 715H236',3.1)
+ glyph('checklist',42,702,37,26)
+ glyph('paperclip',130,698,30,34)
+ glyph('markup',217,701,30,30)
  c.translate(dx,0)
- path('M556 702H546Q539 702 539 709V723Q539 730 546 730H560Q567 730 567 723V714',3.4)
- path('M551 718L567 701 571 705 555 721 549 723Z',0)
+ glyph('compose',539,700,32,32)
  c.restore();c.translate(dx/2,dy/2);drawTree()
  }
  c.restore();status(c)
