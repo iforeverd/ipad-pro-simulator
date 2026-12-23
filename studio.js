@@ -13,14 +13,14 @@ let notes=true
 import {environment,residue} from './environment.js'
 import {makeCameraPass} from './optics.js'
 import finish from './finish.glsl'
-import {panelScale,layoutWidth as W,layoutHeight as H,activeWidthMm,activeHeightMm} from './display.js'
+import {panelWidth,panelHeight,panelScale,layoutWidth as W,layoutHeight as H,activeWidthMm,activeHeightMm} from './display.js'
 import * as T from 'three'
 const $=id=>document.getElementById(id)
 for(let [id,d] of Object.entries({
  settings:'M4 6h3m4 0h9M4 12h10m4 0h2M4 18h5m4 0h7M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0M13 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0',camera:'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',light:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',rotate:'M6 8H2V4 M2 8a10 7 0 1 1 0 8 M12 2v20',
  move:'M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3',
  flip:'M12 2v20M8 5L2 7v10l6 2zM16 5l6 2v10l-6 2z',
- view:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 8h18M7 12h10M7 16h7',power:'M12 2v10M6 5a9 9 0 1 0 12 0',reset:'M3 10a9 9 0 1 1 2 8M3 4v6h6',screenshot:'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+ view:'M5 3h14q2 0 2 2v14q0 2-2 2H5q-2 0-2-2V5q0-2 2-2M3 8h18M7 12h10M7 16h7',power:'M12 2v10M6 5a9 9 0 1 0 12 0',reset:'M3 10a9 9 0 1 1 2 8M3 4v6h6',screenshot:'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0',screenshotScreen:'M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM3 8h18M12 18v3M8 21h8',full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
  minus:'M5 12h14',plus:'M5 12h14M12 5v14'
 })) $(id).insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>')
 const pi=Math.PI,clamp=T.MathUtils.clamp
@@ -1192,31 +1192,76 @@ $('exportSnapshot').onclick=()=>{
  }catch(error){$('snapshotStatus').textContent='保存失败。'+error.message}
 }
 
-$('screenshot').onclick=async()=>{
- const button=$('screenshot')
+function downloadScreenshot(blob,filename){
+ const url=URL.createObjectURL(blob)
+ const link=document.createElement('a')
+ link.href=url;link.download=filename;link.click()
+ setTimeout(()=>URL.revokeObjectURL(url),30000)
+}
+async function runScreenshot(id,label,makeImage){
+ const button=$(id)
  try{
-  const image=document.createElement('canvas')
-  image.width=canvas.width;image.height=canvas.height
-  const context=image.getContext('2d')
-  // The WebGL canvas is transparent around the scene; composite it over the
-  // same dark backdrop so the downloaded PNG is opaque and opens everywhere.
-  const background=context.createRadialGradient(image.width*.48,image.height*.38,0,image.width*.48,image.height*.38,Math.max(image.width,image.height)*.72)
-  background.addColorStop(0,'#272932');background.addColorStop(.63,'#101116');background.addColorStop(1,'#08090c')
-  context.fillStyle=background;context.fillRect(0,0,image.width,image.height)
-  context.drawImage(canvas,0,0)
+  const [image,filename]=makeImage()
   const blob=await new Promise(resolve=>image.toBlob(resolve,'image/png'))
   if(!blob)throw Error('无法生成 PNG。')
-  const url=URL.createObjectURL(blob)
-  const link=document.createElement('a')
-  link.href=url;link.download='ipad-studio-'+Date.now()+'.png';link.click()
-  setTimeout(()=>URL.revokeObjectURL(url),30000)
+  downloadScreenshot(blob,filename)
   button.title='截图已下载';button.classList.add('on')
-  setTimeout(()=>{button.title='屏幕截图';button.classList.remove('on')},1400)
+  setTimeout(()=>{button.title=label;button.classList.remove('on')},1400)
  }catch(error){
   button.title='截图失败：'+error.message
   console.error(error)
  }
 }
+function sceneScreenshot(){
+ const image=document.createElement('canvas')
+ image.width=canvas.width;image.height=canvas.height
+ const context=image.getContext('2d')
+ // The WebGL canvas is transparent around the scene; composite it over a
+ // dark backdrop so the downloaded PNG is opaque and opens everywhere.
+ const background=context.createRadialGradient(image.width*.48,image.height*.38,0,image.width*.48,image.height*.38,Math.max(image.width,image.height)*.72)
+ background.addColorStop(0,'#272932');background.addColorStop(.63,'#101116');background.addColorStop(1,'#08090c')
+ context.fillStyle=background;context.fillRect(0,0,image.width,image.height)
+ context.drawImage(canvas,0,0)
+ return [image,'ipad-studio-'+Date.now()+'.png']
+}
+let screenCapture
+function screenScreenshot(){
+ screenCapture??=(()=>{
+  const material=new T.ShaderMaterial({
+   uniforms:{...liquid,wall:{value:null},night,power},
+   vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
+   fragmentShader:`varying vec2 st;uniform sampler2D wall;uniform float night,power;
+${core}
+${composite}
+void main(){
+ vec4 layer=texture2D(wall,st);
+ vec3 radiance=screenRadiance(layer)*exp2(night*vec3(0.,-.39,-1.08));
+ gl_FragColor=vec4(power*clamp(radiance,0.,1.),1.);
+}`,
+   depthTest:false,depthWrite:false,
+  })
+  const scene=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,0,1)
+  const quad=new T.Mesh(new T.PlaneGeometry(2,2),material);quad.frustumCulled=false;scene.add(quad)
+  const target=new T.WebGLRenderTarget(panelWidth,panelHeight,{depthBuffer:false})
+  return {material,scene,camera,target,pixels:new Uint8Array(panelWidth*panelHeight*4)}
+ })()
+ const {material,scene,camera,target,pixels}=screenCapture
+ material.uniforms.wall.value=notes?note.texture:tex
+ const previous=renderer.getRenderTarget()
+ try{
+  renderer.setRenderTarget(target);renderer.render(scene,camera)
+  renderer.readRenderTargetPixels(target,0,0,panelWidth,panelHeight,pixels)
+ }finally{renderer.setRenderTarget(previous)}
+ const image=document.createElement('canvas')
+ image.width=panelWidth;image.height=panelHeight
+ const context=image.getContext('2d'),frame=context.createImageData(panelWidth,panelHeight)
+ const row=panelWidth*4
+ for(let y=0;y<panelHeight;y++)frame.data.set(pixels.subarray((panelHeight-1-y)*row,(panelHeight-y)*row),y*row)
+ context.putImageData(frame,0,0)
+ return [image,'ipad-screen-'+Date.now()+'.png']
+}
+$('screenshot').onclick=()=>runScreenshot('screenshot','截图：当前画面',sceneScreenshot)
+$('screenshotScreen').onclick=()=>runScreenshot('screenshotScreen','截图：iPad 屏幕内容',screenScreenshot)
 
 function validateSnapshotState(snapshot){
  const {camera,note:noteState,screen:screenState,player,cameraResponse}=snapshot.scene??{}
