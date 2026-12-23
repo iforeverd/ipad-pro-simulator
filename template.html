@@ -65,6 +65,11 @@ canvas.aim{cursor:crosshair}
 #sampling{position:fixed;bottom:14%;left:50%;transform:translateX(-50%);font-size:12px;border-radius:16px;color:#eee;padding:6px 12px;background:#191a20dd;pointer-events:none;white-space:nowrap}
 .panelControls input[type=range]{width:43%;accent-color:#fff}
 .panelControls output{font-size:12px;color:#ccc;font-variant-numeric:tabular-nums}
+#batteryValue{margin-left:auto;margin-right:10px}
+.clockFields{display:flex;gap:10px;margin:6px 0 2px}
+.clockFields label{flex:1;min-width:0;flex-direction:column;align-items:flex-start;gap:5px;min-height:0}
+.clockFields input{width:100%;min-width:0;background:#37383e;color:#fff;border:0;border-radius:8px;padding:6px 7px;font:inherit;color-scheme:dark}
+.clockFields.disabled{opacity:.45}
 .panelControls .pick{background:#36363d;border-radius:10px;font-size:13px;padding:0 10px;height:32px}
 .panelControls .pick:hover{background:#484850}
 .panelControls .choices{display:flex;justify-content:space-between;align-items:center;margin:10px 0}
@@ -160,10 +165,18 @@ canvas.aim{cursor:crosshair}
 <p id="fileError" role="alert" hidden></p>
 <h4>标注与状态栏</h4>
 <label>左上角机型标注<input type="checkbox" id="brand" checked role="switch"></label>
-<label>屏幕左上角标题或时间<input type="checkbox" id="caption" checked role="switch"></label>
-<label>右上角状态栏<input type="checkbox" id="showStatus" checked role="switch"></label>
-<label>雪花图标<input type="checkbox" id="snowIcon" checked role="switch"></label>
-<label>显示充电中<input type="checkbox" id="charge" checked role="switch"></label>
+<label>屏幕左上角应用标题<input type="checkbox" id="caption" role="switch"></label>
+<label>状态栏<input type="checkbox" id="showStatus" checked role="switch"></label>
+<label>时间<input type="checkbox" id="statusTime" checked role="switch"></label>
+<label>日期<input type="checkbox" id="statusDate" checked role="switch"></label>
+<label>跟随系统时间<input type="checkbox" id="statusFollow" checked role="switch"></label>
+<div class="clockFields" id="clockFields"><label>时间<input type="time" id="statusClock" value="09:41"></label><label>日期<input type="date" id="statusDay" value="2025-04-01"></label></div>
+<label>Wi-Fi 图标<input type="checkbox" id="wifiIcon" checked role="switch"></label>
+<label>电量百分比<input type="checkbox" id="batteryPercent" checked role="switch"></label>
+<label>电池图标<input type="checkbox" id="batteryIcon" checked role="switch"></label>
+<label>电量<output id="batteryValue">100%</output><input type="range" id="batteryLevel" min="0" max="100" value="100"></label>
+<label>显示充电中<input type="checkbox" id="charge" role="switch"></label>
+<label>雪花图标<input type="checkbox" id="snowIcon" role="switch"></label>
 
 </section>
 <aside id="cameraPanel" class="cameraControls" hidden>
