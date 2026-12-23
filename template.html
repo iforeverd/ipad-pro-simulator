@@ -126,8 +126,9 @@ canvas.aim{cursor:crosshair}
 <aside id="notePanel" class="panelControls" aria-labelledby="notePanelTitle" hidden>
 <nav class="settingsTitle"><b id="notePanelTitle">便签</b><button id="closeNotePanel" aria-label="关闭便签面板">✕</button></nav>
 <label>显示便签窗口<input id="showNoteWindow" type="checkbox" role="switch" checked></label>
-<h4>便签文档</h4>
+<h4>打开或切换便签</h4>
 <div class="choices"><select id="noteDocuments" aria-label="切换便签"></select><button class="pick" id="newNote">新建</button><button class="pick" id="editText">编辑</button></div>
+<div class="choices"><output id="windowCount" aria-live="polite"></output><button class="pick" id="undoNote">撤回</button><button class="pick" id="closeWindow">关闭当前</button></div>
 <p id="noteStatus" role="status"></p>
 <label>窗口样式<select id="styleSelect"><option value="glass">液态玻璃</option><option value="quick">快速备忘录</option></select></label>
 <h4>窗口尺寸</h4>

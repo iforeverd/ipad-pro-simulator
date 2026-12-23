@@ -34,14 +34,14 @@ function path(d,width=3,color=white){
 // Each entry: [viewBox, [x, y, w, h] visual bounds incl. stroke, ...parts]; a string part is filled, [strokeWidth, d] is stroked, [0, d] is even-odd filled.
 const glyphs={
  back:[512,[160,88,192,336],[48,"M328 112 184 256l144 144"]],
- undo:[256,[20,28,216,184],"M236,144a68.07,68.07,0,0,1-68,68H80a12,12,0,0,1,0-24h88a44,44,0,0,0,0-88H61l27.52,27.51a12,12,0,0,1-17,17l-48-48a12,12,0,0,1,0-17l48-48a12,12,0,1,1,17,17L61,76H168A68.08,68.08,0,0,1,236,144Z"],
+ undo:[30,[0,0,30,27],[3,"M11 1.5L1.5 10.5 11 19.5M2 10.5H20C31.2 10.5 31.2 25.5 20 25.5H14"]],
  share:[512,[80,32,352,448],[32,"M336 192h40a40 40 0 0 1 40 40v192a40 40 0 0 1-40 40H136a40 40 0 0 1-40-40V232a40 40 0 0 1 40-40h40M336 128l-80-80-80 80M256 321V48"]],
  more:[512,[48,208,416,96],"M208 256a48 48 0 1 0 96 0a48 48 0 1 0 -96 0Z","M368 256a48 48 0 1 0 96 0a48 48 0 1 0 -96 0Z","M48 256a48 48 0 1 0 96 0a48 48 0 1 0 -96 0Z"],
  moreCircle:[512,[48,48,416,416],"M230 256a26 26 0 1 0 52 0a26 26 0 1 0 -52 0Z","M320 256a26 26 0 1 0 52 0a26 26 0 1 0 -52 0Z","M140 256a26 26 0 1 0 52 0a26 26 0 1 0 -52 0Z",[32,"M448 256c0-106-86-192-192-192S64 150 64 256s86 192 192 192 192-86 192-192Z"]],
  checklist:[512,[0,0,512,456],[0,"M0 98.2a98.2 98.2 0 1 0 196.4 0a98.2 98.2 0 1 0 -196.4 0ZM36 109.9L88.6 171.2L168.1 59.9A12.6 12.6 0 0 0 147.6 45.3L86.8 130.4L55.1 93.5A12.6 12.6 0 0 1 36 109.9Z"],[38.6,"M275.3 94.7H489.2"],[38.6,"M18.7 357.7a78.9 78.9 0 1 0 157.8 0a78.9 78.9 0 1 0 -157.8 0Z"],[38.6,"M275.3 357.7H489.2"]],
- paperclip:[448,[0,0,400,448],[31.8,"M247.9 151.8 L106.0 293.7 L99.7 302.3 L96.4 312.5 L96.4 323.2 L99.7 333.4 L106.0 342.0 L114.6 348.3 L124.8 351.6 L135.5 351.6 L145.7 348.3 L154.3 342.0 L364.6 131.7 L377.2 114.4 L383.8 94.1 L383.8 72.7 L377.2 52.4 L364.6 35.1 L347.3 22.5 L327.0 15.9 L305.6 15.9 L285.2 22.5 L267.9 35.1 L44.7 258.3 L25.8 284.3 L15.9 314.8 L15.9 346.9 L25.8 377.4 L44.7 403.3 L70.6 422.2 L101.1 432.1 L133.2 432.1 L163.7 422.2 L189.7 403.3 L351.4 241.6"]],
- markup:[448,[0,0,448,448],[37.3,"M18.7 224a205.3 205.3 0 1 0 410.6 0a205.3 205.3 0 1 0 -410.6 0Z"],[0,"M224 119L148 249L122 414H326L300 249ZM176 266H272L295 380H153Z"]],
- compose:[512,[0,2,505,497],[41,"M315 77.8H110.3A89.8 89.8 0 0 0 20.5 167.6V388.1A89.8 89.8 0 0 0 110.3 477.9H330.7A89.8 89.8 0 0 0 420.5 388.1V144"],"M173.3 317.2L252.7 285.2L441.2 96.6A33.5 33.5 0 0 0 393.8 49.2L205.3 237.8Z",[39,"M468 38L485 21"]],
+ paperclip:[64,[0,0,62,69],[4.8,"M55 37L30 62C15 76 -5 55 6 42L43 6C53 -4 67 10 57 20L23 54C17 60 10 52 15 47L39 23"]],
+ markup:[66,[0,0,66,66],[5.5,"M2.75 33a30.25 30.25 0 1 0 60.5 0a30.25 30.25 0 1 0 -60.5 0"],[4,"M20 60L25 36H41L46 60"],"M24.5 36L31 18Q33 14 35 18L41.5 36Z"],
+ compose:[64,[0,0,64,64],[5.3,"M41 9.5H16C7 9.5 2.65 14 2.65 22.5V48C2.65 57 7 61.35 16 61.35H41C50 61.35 54.35 57 54.35 48V22"],"M21.5 42.5L24.1 35.4L53.5 6L58 10.5L28.6 39.9Z M55.3 4.2L58.5 1Q60 -0.5 61.5 1L63 2.5Q64.5 4 63 5.5L59.8 8.7Z"],
  grid:[512,[32,32,448,448],[32,"M68 48H204A20 20 0 0 1 224 68V204A20 20 0 0 1 204 224H68A20 20 0 0 1 48 204V68A20 20 0 0 1 68 48Z"],[32,"M308 48H444A20 20 0 0 1 464 68V204A20 20 0 0 1 444 224H308A20 20 0 0 1 288 204V68A20 20 0 0 1 308 48Z"],[32,"M68 288H204A20 20 0 0 1 224 308V444A20 20 0 0 1 204 464H68A20 20 0 0 1 48 444V308A20 20 0 0 1 68 288Z"],[32,"M308 288H444A20 20 0 0 1 464 308V444A20 20 0 0 1 444 464H308A20 20 0 0 1 288 444V308A20 20 0 0 1 308 288Z"]]
 }
 // Fit the glyph's visual bounds into the box (x, y, w, h), preserving aspect ratio and centering.
@@ -179,12 +179,12 @@ function background(){
  return source
 }
 export const darkScene=background()
-function localWindow(){
- c.translate(note.x,note.y);c.scale(note.unit,note.unit)
+function localWindow(note){localWindowOn(c,note)}
+function localWindowOn(ctx,note){
+ ctx.translate(note.x,note.y);ctx.scale(note.unit,note.unit)
 }
-function quickNote(now){
- rect(665,1176,270,8,4,'#fffc')
- localWindow()
+function quickNote(note){
+ localWindow(note)
  const dx=note.w/note.unit-724,dy=note.h/note.unit-788
  rect(337+dx/2,14,50,6,3,'#ffffff61')
  text('完成',25,67,26,600,'left')
@@ -197,7 +197,7 @@ function quickNote(now){
  c.restore()
 }
 const contentTop=99
-function drawContent(){
+function drawContent(note){
  const width=note.w/note.unit,height=note.h/note.unit
  const viewport=height-contentTop-79
  // Symmetric side padding in every note size / style (5.6% of the width).
@@ -208,12 +208,12 @@ function drawContent(){
  if(note.body===sample&&!note.blocks.length){
   note.maxScroll=note.scroll=0
   c.translate((width-604)/2,Math.max(0,(height-764)/2)-(note.quick?50:0))
-  drawTree()
+  drawTree(note)
   c.restore()
   return
  }
 
- const layout=contentLayout(lineWidth)
+ const layout=contentLayout(note,lineWidth)
  note.maxScroll=Math.max(0,layout.height-viewport)
  note.scroll=Math.max(0,Math.min(note.scroll,note.maxScroll))
  c.translate(inset,contentTop-note.scroll)
@@ -233,8 +233,9 @@ function drawContent(){
   rect(width-10,contentTop+note.scroll/note.maxScroll*(viewport-thumb),4,thumb,2,'#ffffff70')
  }
 }
-let cachedLayout
-function contentLayout(width){
+const layouts=new WeakMap()
+function contentLayout(note,width){
+ const cachedLayout=layouts.get(note)
  const key=[width,note.body,note.blocks,note.recipient,note.wish]
  if(cachedLayout&&key.every((value,i)=>value===cachedLayout.key[i]))return cachedLayout
  const items=[]
@@ -262,24 +263,39 @@ function contentLayout(width){
  if(note.recipient||note.wish)y+=17
  if(note.recipient)addText('To:  '+note.recipient,false,true)
  if(note.wish)addText(note.wish,false,true)
- return cachedLayout={key,items,height:y+10}
+ const layout={key,items,height:y+10}
+ layouts.set(note,layout)
+ return layout
 }
-function draw(now=new Date(),canUndo=false){
+function draw(now,windows){
+ for(const ctx of [inkCtx,contentCtx])ctx.clearRect(0,0,layoutWidth,layoutHeight)
+ for(const win of windows)drawWindow(win)
  c=inkCtx
- c.clearRect(0,0,layoutWidth,layoutHeight)
+ if(windows.at(-1).quick)rect(665,1176,270,8,4,'#fffc')
+ status(c,now)
+ texture.needsUpdate=true;contentTexture.needsUpdate=true
+}
+function drawWindow(note){
+ // Occlude both lower layers before drawing this window, including empty margins.
+ for(const ctx of [inkCtx,contentCtx]){
+  ctx.save();localWindowOn(ctx,note)
+  ctx.beginPath();ctx.roundRect(0,0,note.w/note.unit,note.h/note.unit,52)
+  ctx.clip();ctx.clearRect(0,0,note.w/note.unit,note.h/note.unit);ctx.restore()
+ }
+ c=inkCtx
  c.save();c.lineCap=c.lineJoin='round'
- if(note.quick)quickNote(now)
+ if(note.quick)quickNote(note)
  else{
- c.save();localWindow()
+ c.save();localWindow(note)
  const dx=note.w/note.unit-604,dy=note.h/note.unit-764
 
  ;['#ff8277','#ffce66','#b4d965'].forEach((color,i)=>rect(39.5+11*i,43.5,7,7,3.5,color))
 
  glyph('back',126.5,32.5,13,23)
  c.save();c.translate(dx,0)
- if(canUndo)glyph('undo',341,31.2,30,25.5)
- glyph('share',470,29,24,30)
- glyph('more',545,41,26,6)
+ glyph('undo',386,30.5,30,27,note.canUndo?white:'#ffffff99')
+ glyph('share',470.5,28,25,32)
+ glyph('more',543,40.5,28,7)
 
  // Keep the three tool centers at the midpoints of the capsule thirds.
  c.restore();c.save();c.translate(0,dy)
@@ -287,20 +303,18 @@ function draw(now=new Date(),canUndo=false){
  glyph('paperclip',112.5,708,25,28)
  glyph('markup',185.5,708.5,27,27)
  c.translate(dx,0)
- glyph('compose',549,708.5,26,26)
+ glyph('compose',549.5,708.5,26,26)
  c.restore();c.restore()
  }
- c.restore();status(c,now)
+ c.restore()
  c.save();c.translate(note.x+note.w,note.y+note.h);c.scale(note.unit,note.unit)
  c.lineCap='round';path('M-34 -5.5C-17 -7 -7 -17 -5.5 -34',6,'#fffffff0')
  c.restore()
  c=contentCtx
- c.clearRect(0,0,layoutWidth,layoutHeight)
- c.save();c.lineCap=c.lineJoin='round';localWindow();drawContent();c.restore()
+ c.save();c.lineCap=c.lineJoin='round';localWindow(note);drawContent(note);c.restore()
  c=inkCtx
- texture.needsUpdate=true;contentTexture.needsUpdate=true
 }
-function drawTree(){
+function drawTree(note){
  c.save();c.translate(302,137)
  c.shadowColor='#ffc65599';c.shadowBlur=9
  path('M0 -16L5 -6 16 -5 8 3 10 14 0 9 -10 14 -8 3 -16 -5 -5 -6Z',0,'#ffda70')

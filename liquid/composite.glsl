@@ -8,10 +8,14 @@
 // (shadow). The upstream contour-based dark edge is evaluated on each button's
 // circular/capsule perimeter phase instead of the 128-point rectangle contour.
 uniform sampler2D backdrop, frosted, u_noteContent;
-uniform vec2 origin, keyDir;
-uniform float transmission, strength, uiScale;
-uniform vec2 windowSize;
-uniform bool showNote, quick, canUndo;
+uniform vec2 keyDir;
+uniform float transmission, strength;
+uniform bool showNote;
+uniform int noteCount;
+// A negative width marks quick notes. Windows are ordered back to front.
+uniform vec4 noteRects[16];
+float uiScale;
+bool quick;
 // Liquid Glass Studio material parameters (button glass).
 uniform float u_refThickness, u_refDistance, u_refFactor, u_refDispersion;
 uniform vec4 u_tint;
@@ -252,11 +256,33 @@ vec3 buttonPart(vec2 tools, vec3 sheet, vec3 rgb, vec2 c, float span, float radi
 }
 
 vec3 composeNoteBackdrop(){
- vec2 p=vec2(st.x,1.-st.y)*sizePx-origin;
- p/=uiScale;
- vec2 halfBox=windowSize*.5/uiScale;
+ vec2 pixel=vec2(st.x,1.-st.y)*sizePx;
+ float footprint=max(fwidth(pixel.x),fwidth(pixel.y));
+ vec2 p=vec2(0.),halfBox=vec2(0.);
+ float nearest=1e6;
+ uiScale=1.;
+ quick=false;
+ // Resolve the visible sheet once. The canvas layers have the same stacking order.
+ for(int i=0;i<noteCount;i++){
+  vec4 box=noteRects[i];
+  bool isQuick=box.z<0.;
+  vec2 dims=abs(box.zw);
+  vec2 local=pixel-box.xy;
+  vec2 outside=abs(local-.5*dims)-.5*dims;
+  if(max(outside.x,outside.y)>65.)continue;
+  vec2 fit=dims/(isQuick?vec2(724.,788.):vec2(604.,764.));
+  float scale=min(1.,min(fit.x,fit.y));
+  vec2 halfSize=.5*dims/scale;
+  float dist=continuousRoundedRectSDF(local/scale-halfSize,halfSize,52.)*scale;
+  if(dist<=0. || dist<nearest){
+   nearest=dist;uiScale=scale;quick=isQuick;p=local/scale;halfBox=halfSize;
+  }
+ }
+ vec3 rgb=texture2D(backdrop,st).rgb;
+ vec4 content=texture2D(u_noteContent,st);
+ if(nearest>65.)return rgb;
  vec2 q=p-halfBox;
- float paperD=continuousRoundedRectSDF(q,halfBox,52.);
+ float paperD=nearest/uiScale;
  vec2 tools=p;
  // Stretch only the empty space between the two anchored tool groups.
  tools.x-=clamp(p.x-302.,0.,max(0.,2.*halfBox.x-(quick?724.:604.)));
@@ -265,12 +291,10 @@ vec3 composeNoteBackdrop(){
  // stable under perspective, even on a nearly edge-on display.
  vec2 corner=q-clamp(q,52.-halfBox,halfBox-52.);
  vec2 n=corner/max(length(corner),.001);
- float aa=max(.48,.6*fwidth(paperD)),at=max(.48,.75*max(fwidth(tools.x),fwidth(tools.y)));
- vec3 rgb=texture2D(backdrop,st).rgb;
+ float aa=max(.48,.6*footprint/uiScale),at=max(.48,.75*footprint/uiScale);
  if(paperD<65.)rgb=sheetColor(p,paperD,n,aa,rgb);
  // Document ink sits on the sheet, under the glass buttons.
  vec3 sheet=rgb;
- vec4 content=texture2D(u_noteContent,st);
  rgb=content.rgb+rgb*(1.-content.a);
  float shadowBand=5.0*u_shadowExpand+length(u_shadowPosition);
  if(quick){
@@ -281,7 +305,7 @@ vec3 composeNoteBackdrop(){
   rgb=buttonPart(tools,sheet,rgb,vec2(54.,47.),13.,15.5,at,shadowBand,.62);
   rgb=buttonPart(tools,sheet,rgb,vec2(133.,44.),0.,30.,at,shadowBand,0.);
   rgb=buttonPart(tools,sheet,rgb,vec2(520.,44.),39.,30.,at,shadowBand,0.);
-  if(canUndo)rgb=buttonPart(tools,sheet,rgb,vec2(356.,44.),0.,30.,at,shadowBand,0.);
+  rgb=buttonPart(tools,sheet,rgb,vec2(401.,44.),0.,30.,at,shadowBand,0.);
   rgb=buttonPart(tools,sheet,rgb,vec2(125.,722.),81.,30.,at,shadowBand,0.);
   rgb=buttonPart(tools,sheet,rgb,vec2(562.,722.),0.,30.,at,shadowBand,0.);
  }

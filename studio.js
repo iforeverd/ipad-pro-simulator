@@ -1,7 +1,7 @@
 import {makeTrace} from './trace.js'
 import core from './liquid/core.glsl'
 import composite from './liquid/composite.glsl'
-import note,{status,darkScene} from './notes.js'
+import noteLayer,{status,darkScene} from './notes.js'
 import {landscape,loadPhoto} from './scenes.js'
 import {makeGalaxyWallpaper} from './galaxy-wallpaper/wallpaper.js'
 import {handheldMotion} from './handheld.js'
@@ -12,6 +12,9 @@ import {readLocal,writeLocal,serializeBlocks,loadBlocks} from './note-storage.js
 import {readParameters,validateParameters,encodeImage,decodeImage} from './parameter-snapshot.js'
 import {GLASS_PARAMS,glassControlsHTML} from './liquid-params.js'
 let notes=true
+const maxWindows=16 // Matches noteRects in the shared screen shader.
+let note={...geometry(noteLayer),id:'sample',body:noteLayer.body,recipient:noteLayer.recipient,
+ wish:noteLayer.wish,blocks:noteLayer.blocks,maxScroll:0,scrolling:false}
 import {environment,residue} from './environment.js'
 import {makeCameraPass} from './optics.js'
 import finish from './finish.glsl'
@@ -158,9 +161,9 @@ for(const p of GLASS_PARAMS){
  if(!p.uniform)continue
  glassUniforms[p.uniform]={value:p.uniform==='u_blurEdge'?(p.value?1:0):glassUniformValue(p)}
 }
-const liquid={windowSize:{value:new T.Vector2()},uiScale:{value:1},quick:{value:false},origin:{value:new T.Vector2()},
+const liquid={noteCount:{value:1},noteRects:{value:Array.from({length:maxWindows},()=>new T.Vector4())},
  keyDir:{value:new T.Vector2()},transmission:{value:.06},strength:{value:.68},
- showNote:{value:true},canUndo:{value:false},backdrop:{value:null},frosted:{value:null},u_noteContent:{value:note.contentTexture},
+ showNote:{value:true},backdrop:{value:null},frosted:{value:null},u_noteContent:{value:noteLayer.contentTexture},
  u_tint:{value:new T.Vector4(1,1,1,0)},u_shadowPosition:{value:new T.Vector2(0,10)},...glassUniforms}
 function syncGlassColor(){
  const hex=glassInput('tintColor').value
@@ -485,29 +488,41 @@ $('rotate').onclick=()=>choose('rotate');$('move').onclick=()=>choose('move')
 $('plus').onclick=()=>dolly(cameraDistance/1.1)
 $('minus').onclick=()=>dolly(cameraDistance*1.1)
 $('flip').onclick=()=>{goal=[Math.round(yaw/pi)*pi+pi,-.09,.04];vx=vy=0}
-function reset(){aim(false);note.x=90;note.y=174;sizeNote(note.w,note.h);x=y=vx=vy=0;referenceDistance=initialDistance();dolly(referenceDistance);goal=[-.13+Math.round(yaw/(2*pi))*2*pi,-.035,.083];px=480;py=706;dirty=true;choose('rotate')}
+function reset(){aim(false);note.x=90;note.y=174;sizeNote(note.w,note.h);rememberWindows();x=y=vx=vy=0;referenceDistance=initialDistance();dolly(referenceDistance);goal=[-.13+Math.round(yaw/(2*pi))*2*pi,-.035,.083];px=480;py=706;dirty=true;choose('rotate')}
 $('reset').onclick=reset
 $('power').onclick=()=>{power.value=1-power.value;$('power').classList.toggle('on',!power.value);previousState=null}
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
 canvas.onwheel=e=>{
  e.preventDefault()
- if(!e.ctrlKey&&onNote(hit(e))&&note.maxScroll>0){
+ const target=windowAt(hit(e))
+ if(!e.ctrlKey&&target?.maxScroll>0){
+  if(editorBusy)return
+  if(target!==note)focusWindow(target)
   scrollNote(e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?note.h:1))
   return
  }
  dolly(cameraDistance*Math.exp(e.deltaY*.001))
 }
-let scrollHide=0
 function scrollNote(delta){
  const position=clamp(note.scroll+delta,0,note.maxScroll)
  if(position!==note.scroll){note.scroll=position;dirty=true}
  if(note.maxScroll){
   note.scrolling=true;dirty=true
-  clearTimeout(scrollHide);scrollHide=setTimeout(()=>{note.scrolling=false;dirty=true},700)
+  const win=note
+  clearTimeout(win.scrollHide);win.scrollHide=setTimeout(()=>{win.scrolling=false;dirty=true;rememberWindows()},700)
  }
 }
 canvas.ondblclick=e=>{if(!e.altKey)pick(e)}
-function onNote(p){return notes&&power.value&&p&&p[0]>=note.x&&p[0]<=note.x+note.w&&p[1]>=note.y&&p[1]<=note.y+note.h}
+function windowAt(p){
+ if(!notes||!power.value||!p)return
+ return windows.findLast(win=>{
+  const r=52*win.unit
+  const dx=Math.max(0,Math.abs(p[0]-win.x-win.w/2)-win.w/2+r)
+  const dy=Math.max(0,Math.abs(p[1]-win.y-win.h/2)-win.h/2+r)
+  return dx*dx+dy*dy<=r*r
+ })
+}
+function onNote(p){return !!windowAt(p)}
 function inside(p){if(notes)return onNote(p);return power.value&&p&&p[0]>=px&&p[0]<=px+640&&p[1]>=py&&p[1]<=py+280}
 let aiming=false,tracked=null,focusDistance=cameraDistance,locked=cameraDistance,reticleTimer
 function updateFocus(target,mode,dt){
@@ -561,7 +576,10 @@ canvas.onpointerdown=e=>{
  if(pointers.size>1){dist=distance();action='pinch';return}
  if(aiming||e.altKey){pick(e);action='';return}
  let p=hit(e);last=e;action=e.shiftKey?'move':mode
- if(onNote(p)){
+ const target=windowAt(p)
+ if(target){
+  if(editorBusy){action='';return}
+  if(target!==note)focusWindow(target)
   let a=p[0]-note.x,b=p[1]-note.y
   const rx=(note.w-a)/note.unit,ry=(note.h-b)/note.unit
   if(rx<48&&ry<48&&(note.quick||Math.hypot(rx-42,ry-42)>30)){action='resize';last=[note.w-a,note.h-b];return}
@@ -571,13 +589,13 @@ canvas.onpointerdown=e=>{
   a-=clamp(a-baseW/2,0,Math.max(0,note.w/u-baseW))
   b-=clamp(b-baseH/2,0,Math.max(0,note.h/u-baseH))
   const top=b<90,bottom=b>baseH-79
-  if(top&&(note.quick?a<120:a<201)){setNotesVisible(false);action=''}
+  if(top&&(note.quick?a<120:a<201)){closeWindow();action=''}
   else if(top&&(note.quick?a>484&&a<561:a>445)){setNotePanelOpen(true);action=''}
   else if(top&&note.quick&&a>=561&&a<634){openTab('camera');action=''}
   else if((top&&note.quick&&a>634)||(bottom&&!note.quick&&a>510)){editNote(true);action=''}
-  else if(top&&!note.quick&&a>320&&a<400&&historyNotes.length){void undoNote();action=''}
+  else if(top&&!note.quick&&a>366&&a<436){void undoNote();action=''}
   else if(!top&&!bottom&&e.pointerType==='touch'&&note.maxScroll>0){action='noteScroll';last=p}
-  else if(bottom&&(note.quick?a>623:a>103&&a<170)){
+  else if(bottom&&(note.quick?a>623:a>88&&a<162)){
    editNote()
    if(!note.quick&&editor.open)$('photoFile').click()
    action=''
@@ -629,9 +647,81 @@ canvas.onpointermove=e=>{
  else{yaw+=dx*.007;pitch+=dy*.006;vx=clamp(dx*7/dt,-4,4);vy=clamp(dy*6/dt,-3,3)}
 }
 canvas.onpointerup=canvas.onpointercancel=e=>{
+ if(action==='note'||action==='resize')rememberWindows()
  pointers.delete(e.pointerId);if(!pointers.size){action='';if(e.timeStamp-last?.timeStamp>60)vx=vy=0}
 }
-const historyNotes=[]
+const histories=new Map()
+function history(id){
+ if(!histories.has(id))histories.set(id,[])
+ return histories.get(id)
+}
+let windows=[note]
+function geometry({id,x,y,w,h,quick,scroll}){
+ return {id,x,y,w,h,quick,scroll}
+}
+function layoutWindow(doc,box){
+ const w=clamp(box.w,300,W-12),h=clamp(box.h,240,H-61),quick=!!box.quick
+ return {...doc,w,h,quick,x:clamp(box.x,6,W-w-6),y:clamp(box.y,55,H-h-6),
+  unit:Math.min(1,w/(quick?724:604),h/(quick?788:764)),
+  scroll:box.scroll??0,maxScroll:0,scrolling:false}
+}
+function rememberWindows(){
+ if(cliRender||!noteReady)return
+ try{localStorage.setItem('ipad.windows.v1',JSON.stringify(windows.map(geometry)))}
+ catch{$('noteStatus').textContent='无法保存窗口布局。'}
+}
+function restoreWindows(){
+ let saved
+ try{saved=JSON.parse(localStorage.getItem('ipad.windows.v1'))}catch{return}
+ if(!Array.isArray(saved)||!saved.length||saved.length>maxWindows)return
+ const restored=[]
+ for(const box of saved){
+  const doc=documents.find(d=>d.id===box?.id)
+  if(!doc||restored.some(win=>win.id===doc.id)||!['x','y','w','h','scroll'].every(k=>Number.isFinite(box[k])))return
+  restored.push(layoutWindow(doc,box))
+ }
+ windows=restored
+ focusWindow(windows.at(-1))
+}
+function focusWindow(win){
+ windows.splice(windows.indexOf(win),1)
+ windows.push(win)
+ note=win;activeNote=win.id
+ $('styleSelect').value=win.quick?'quick':'glass'
+ sizeNote(win.w,win.h)
+ refreshDocuments()
+ rememberWindows()
+}
+function openWindow(doc){
+ let win=windows.find(item=>item.id===doc.id)
+ if(!win){
+  const step=windows.length
+  const box=geometry(note)
+  box.x=step===1?(note.x<W/2?W-note.w-90:90):90+(step*137)%Math.max(1,W-note.w-96)
+  box.y=step===1?note.y+92:75+(step*89)%Math.max(1,H-note.h-81)
+  box.scroll=doc.scroll??0
+  win=layoutWindow(doc,box)
+  windows.push(win)
+ }
+ focusWindow(win)
+ setNotesVisible(true)
+}
+function closeWindow(){
+ if(editorBusy)return
+ if(windows.length===1){setNotesVisible(false);return}
+ windows.pop()
+ focusWindow(windows.at(-1))
+}
+function drawWindows(date){
+ liquid.noteCount.value=windows.length
+ windows.forEach((win,i)=>{
+  win.canUndo=history(win.id).length>0
+  liquid.noteRects.value[i].set(win.x,win.y,win.quick?-win.w:win.w,win.h)
+ })
+ noteLayer.quick=note.quick
+ noteLayer.draw(date,windows)
+}
+
 const fields={body:'bodyText',recipient:'to',wish:'wish'}
 function content(){
  const {body,recipient,wish,blocks}=note
@@ -649,9 +739,14 @@ const noteTitle=document=>[document.body,...document.blocks.map(block=>block.tex
 function refreshDocuments(){
  $('noteDocuments').replaceChildren(...documents.map(doc=>new Option(noteTitle(doc),doc.id)))
  $('noteDocuments').value=activeNote
+ $('windowCount').textContent=windows.length+' 个窗口'
+ $('windowCount').title='已打开 '+windows.length+' 个窗口，最多可打开 '+maxWindows+' 个'
+ $('closeWindow').textContent=windows.length>1?'关闭当前':'隐藏窗口'
+ $('undoNote').disabled=!history(activeNote).length
+ $('newNote').disabled=windows.length>=maxWindows
 }
 function showDocument(doc){
- activeNote=doc.id
+ activeNote=note.id=doc.id
  const {body,recipient,wish,blocks}=doc
  Object.assign(note,{body,recipient,wish,blocks,scroll:doc.scroll??0})
  refreshDocuments()
@@ -679,13 +774,15 @@ async function restoreDocuments(){
 refreshDocuments()
 $('noteDocuments').onchange=()=>{
  if(!noteReady||editorBusy){$('noteDocuments').value=activeNote;return}
- const previous=documents.find(doc=>doc.id===activeNote)
- previous.scroll=note.scroll
- showDocument(documents.find(doc=>doc.id===$('noteDocuments').value))
- historyNotes.length=0
- setNotesVisible(true)
- saveDocuments().catch(()=>$('noteStatus').textContent='无法保存当前便签选择。')
+ const doc=documents.find(doc=>doc.id===$('noteDocuments').value)
+ if(windows.length>=maxWindows&&!windows.some(win=>win.id===doc.id)){
+  $('noteStatus').textContent='已打开 16 个窗口，请先关闭一个。'
+  refreshDocuments();return
+ }
+ openWindow(doc)
 }
+$('closeWindow').onclick=closeWindow
+$('undoNote').onclick=undoNote
 function collectBlocks(){
  return Array.from(editorBlocks.children,node=>node.tagName==='TEXTAREA'?{text:node.value}:node.noteImage)
 }
@@ -715,6 +812,7 @@ function populate(values){
 }
 function editNote(create=false){
  if(!noteReady||editor.open||editorBusy)return
+ if(create&&windows.length>=maxWindows){setNotePanelOpen(true);$('noteStatus').textContent='请先关闭一个窗口。';return}
  draftId=create?crypto.randomUUID():activeNote
  populate(create?emptyNote:content())
  insertTarget=$('bodyText')
@@ -769,10 +867,14 @@ editor.querySelector('form').onsubmit=async e=>{
  editorBusy=true
  try{
   await saveDocuments(next,draftId)
-  if(original)historyNotes.push(original)
-  else historyNotes.length=0
   documents=next
-  showDocument(doc);setNotesVisible(true)
+  if(original){
+   const stack=history(draftId)
+   stack.push({...original,scroll:note.scroll})
+   if(stack.length>30)stack.shift()
+   showDocument(doc)
+  }else openWindow(doc)
+  setNotesVisible(true);rememberWindows()
   editor.close('save')
  }catch{$('warning').textContent='无法保存到本机，编辑内容仍可修改后重试。'}
  finally{editorBusy=false}
@@ -782,13 +884,14 @@ $('editor').querySelector('[value=cancel]').onclick=e=>{if(editorBusy)e.preventD
 
 async function undoNote(){
  if(editorBusy)return
+ const historyNotes=history(activeNote)
  const doc=historyNotes.at(-1)
  if(!doc||doc.id!==activeNote)return
  const next=documents.map(item=>item.id===doc.id?doc:item)
  editorBusy=true
  try{
   await saveDocuments(next)
-  documents=next;historyNotes.pop();showDocument(doc)
+  documents=next;historyNotes.pop();showDocument(doc);rememberWindows()
  }catch{$('noteStatus').textContent='无法保存撤销后的便签。';setNotePanelOpen(true)}
  finally{editorBusy=false}
 }
@@ -843,14 +946,13 @@ function sizeNote(w,h){
  note.w=clamp(Math.round(w),300,W-12);note.h=clamp(Math.round(h),240,H-61)
  note.x=Math.min(note.x,W-note.w-6);note.y=Math.min(note.y,H-note.h-6)
  note.unit=Math.min(1,note.w/(note.quick?724:604),note.h/(note.quick?788:764))
- liquid.windowSize.value.set(note.w,note.h);liquid.uiScale.value=note.unit
  $('readW').textContent=$('paperW').value=note.w
  $('readH').textContent=$('paperH').value=note.h
  dirty=true
 }
 $('paperW').oninput=$('paperH').oninput=()=>sizeNote(+$('paperW').value,+$('paperH').value)
 function styleNote(){
- note.quick=$('styleSelect').value==='quick';liquid.quick.value=note.quick
+ note.quick=$('styleSelect').value==='quick'
  sizeNote(note.quick?724:604,note.quick?788:764)
 }
 const tabs=['appearance','camera','light','render','video','snapshot']
@@ -896,20 +998,21 @@ function syncClockInputs(){
  $('clockFields').classList.toggle('disabled',follow)
 }
 for(const id of statusSwitches){
- note[id]=$(id).checked
- $(id).onchange=()=>{note[id]=$(id).checked;syncClockInputs();dirty=true}
+ noteLayer[id]=$(id).checked
+ $(id).onchange=()=>{noteLayer[id]=$(id).checked;syncClockInputs();dirty=true}
 }
 syncClockInputs()
 function clockInputChanged(){
  if(!$('statusClock').value)$('statusClock').value='09:41'
  if(!$('statusDay').value)$('statusDay').value='2025-04-01'
- note.statusClock=$('statusClock').value;note.statusDay=$('statusDay').value;dirty=true
+ noteLayer.statusClock=$('statusClock').value;noteLayer.statusDay=$('statusDay').value;dirty=true
 }
 $('statusClock').onchange=$('statusDay').onchange=clockInputChanged
-note.statusClock=$('statusClock').value;note.statusDay=$('statusDay').value
-$('batteryLevel').oninput=()=>{note.batteryLevel=+$('batteryLevel').value;$('batteryValue').textContent=note.batteryLevel+'%';dirty=true}
-note.batteryLevel=+$('batteryLevel').value
-$('styleSelect').onchange=()=>{styleNote();setNotesVisible(true)}
+noteLayer.statusClock=$('statusClock').value;noteLayer.statusDay=$('statusDay').value
+$('batteryLevel').oninput=()=>{noteLayer.batteryLevel=+$('batteryLevel').value;$('batteryValue').textContent=noteLayer.batteryLevel+'%';dirty=true}
+noteLayer.batteryLevel=+$('batteryLevel').value
+$('styleSelect').onchange=()=>{styleNote();setNotesVisible(true);rememberWindows()}
+$('paperW').onchange=$('paperH').onchange=rememberWindows
 styleNote()
 function presetChanged(){
  const mode=$('preset').value
@@ -1099,8 +1202,7 @@ function frame(now,videoFrame){
  let min=Math.floor(date.getTime()/60000)
  if(notes){
   if(dirty||minute!==min){
-   liquid.canUndo.value=historyNotes.length>0
-   note.draw(date,liquid.canUndo.value);minute=min;dirty=false
+   drawWindows(date);minute=min;dirty=false
   }
  }else if(dirty||minute!==min||prev!==Math.floor(elapsed*12)){draw(date);dirty=false;minute=min;prev=Math.floor(elapsed*12)}
  if(goal){let f=1-Math.exp(-dt*8);yaw+=(goal[0]-yaw)*f;pitch+=(goal[1]-pitch)*f;roll+=(goal[2]-roll)*f}
@@ -1158,10 +1260,9 @@ function frame(now,videoFrame){
  const distanceLabel=Math.round(center)+' mm'
  if($('cameraDistance').value!==distanceLabel)$('cameraDistance').value=distanceLabel
  liquid.showNote.value=notes
- liquid.origin.value.set(note.x,note.y)
  const angle=roll-2.26+.65*Math.sin(yaw)+.42*pitch+.0006*(note.x-note.y)
  liquid.keyDir.value.set(Math.cos(angle),Math.sin(angle))
- screen.material.uniforms.wall.value=notes?note.texture:tex
+ screen.material.uniforms.wall.value=notes?noteLayer.texture:tex
  const treeVisible=notes&&power.value&&+$('wallChoice').value===galaxyBackground
  if(videoFrame){
    if(treeVisible)galaxyWallpaper.update(now,+$('frost').value,true,dt)
@@ -1178,7 +1279,7 @@ function frame(now,videoFrame){
    previousState=null
    return
  }
- const sceneState=[notes,note.texture.version,note.contentTexture.version,yaw,pitch,roll,x,y,cameraDistance,focusDistance,cam.position.x,cam.position.y,cam.position.z,
+ const sceneState=[notes,noteLayer.texture.version,noteLayer.contentTexture.version,yaw,pitch,roll,x,y,cameraDistance,focusDistance,cam.position.x,cam.position.y,cam.position.z,
   innerWidth,innerHeight,tex.version].join(',')
  const state=[sceneState,sensor.motionStrength.value>0,screenBrightness.value,ae,...sensor.uniforms.whiteBalance.value].join(',')
  const auto=$('renderMode').value==='auto'
@@ -1332,6 +1433,10 @@ function makeSnapshot(includeNote=true){
    camera:{yaw,pitch,roll,x,y,cameraDistance,referenceDistance,referenceFraming,focusDistance,locked,
     tracked:tracked?.toArray()??null,mode},
    note:{...(includeNote?{...content(),blocks:serializeBlocks(note.blocks),scroll:note.scroll}:emptyNote),x:note.x,y:note.y},
+   ...(includeNote&&windows.length>1?{otherNotes:windows.slice(0,-1).map(win=>{
+    const {id,...box}=geometry(win)
+    return {...box,body:win.body,recipient:win.recipient,wish:win.wish,blocks:serializeBlocks(win.blocks)}
+   })}:{}),
    screen:{powered:!!power.value,brightness:screenBrightness.value},
    player:{px,py,song,elapsed,playing},
    cameraResponse:{autoGain:sensor.uniforms.autoGain.value,whiteBalance:sensor.uniforms.whiteBalance.value.toArray()},
@@ -1430,7 +1535,7 @@ void main(){gl_FragColor=vec4(displayResponse(texture2D(source,st).rgb),1.);}`,
   return {rawMaterial,rawScene,resolveScene,camera,rawTarget,target,pixels:new Uint8Array(panelWidth*panelHeight*4)}
  })()
  const {rawMaterial,rawScene,resolveScene,camera,rawTarget,target,pixels}=screenCapture
- rawMaterial.uniforms.wall.value=notes?note.texture:tex
+ rawMaterial.uniforms.wall.value=notes?noteLayer.texture:tex
  const previous=renderer.getRenderTarget()
  try{
   renderer.setRenderTarget(rawTarget);renderer.render(rawScene,camera)
@@ -1471,6 +1576,14 @@ async function restoreSnapshot(snapshot,{keepDocument=false}={}){
  const values=validateParameters($,snapshot.parameters)
  validateSnapshotState(snapshot)
  const {camera,note:noteState,screen:screenState,player,cameraResponse}=snapshot.scene
+ const extra=keepDocument?[]:snapshot.scene.otherNotes??[]
+ if(!Array.isArray(extra)||extra.length>=maxWindows||extra.some(win=>
+   !['x','y','w','h','scroll'].every(k=>Number.isFinite(win?.[k]))||typeof win.quick!=='boolean'||
+   !Object.keys(fields).every(k=>typeof win[k]==='string')))throw Error('便签窗口数据无效。')
+ const restored=await Promise.all(extra.map(async win=>{
+  const doc={id:crypto.randomUUID(),body:win.body,recipient:win.recipient,wish:win.wish,blocks:await loadBlocks(win.blocks)}
+  return {doc,win:layoutWindow(doc,win)}
+ }))
  const legacyPhoto=snapshot.parameters.note.contentMode==='photo'?snapshot.images?.note:null
  const [outside,wallpaper,blocks]=await Promise.all([
   decodeImage(snapshot.images?.outside??null,loadPhoto),
@@ -1490,10 +1603,10 @@ async function restoreSnapshot(snapshot,{keepDocument=false}={}){
    }
   }
   if(Number.isFinite(noteState.scroll)&&noteState.scroll>=0)doc.scroll=noteState.scroll
-  const next=[...documents,doc]
+  const next=[...documents,...restored.map(item=>item.doc),doc]
   if(!cliRender)await saveDocuments(next,doc.id)
   documents=next
-  historyNotes.length=0
+  windows=[...restored.map(item=>item.win),note]
   showDocument(doc)
  }
  outerPhoto=outside;wallPhoto=wallpaper
@@ -1509,6 +1622,7 @@ async function restoreSnapshot(snapshot,{keepDocument=false}={}){
  styleNote()
  note.x=Math.max(6,noteState.x);note.y=Math.max(55,noteState.y)
  sizeNote(noteWidth,noteHeight);setNotesVisible(noteVisible)
+ if(!keepDocument)rememberWindows()
  for(const id of statusSwitches)$(id).onchange()
  $('statusClock').onchange();$('batteryLevel').oninput()
  for(const p of GLASS_PARAMS){const el=glassInput(p.id);if(el.oninput)el.oninput()}
@@ -1538,6 +1652,7 @@ $('snapshotFile').onchange=async()=>{
  if(!file)return
  input.value=''
  $('importSnapshot').disabled=true
+ $('snapshotStatus').textContent='正在载入快照…'
  try{
   const snapshot=JSON.parse(await file.text())
   if(!noteReady||editorBusy)throw Error('请等待便签载入或保存完成。')
@@ -1665,6 +1780,7 @@ if(!cliRender){
   try{
    if(button.hasAttribute('data-save-parameters')){
     if(!$('videoDuration').reportValidity())throw Error('视频时长无效。')
+    rememberWindows()
     await writeLocal('parameters',makeSnapshot(false))
     parameterStatus('参数已保存，下次打开时自动载入。')
    }else{
@@ -1672,6 +1788,7 @@ if(!cliRender){
     reset.scene.camera.cameraDistance=reset.scene.camera.referenceDistance=initialDistance()
     reset.scene.camera.focusDistance=reset.scene.camera.locked=initialDistance()
     await restoreSnapshot(reset,{keepDocument:true})
+    rememberWindows()
     await writeLocal('parameters')
     parameterStatus('已恢复所有默认参数。')
    }
@@ -1689,8 +1806,9 @@ if(!cliRender){
    }catch{parameterStatus('无法载入本机参数。')}
   })(),
  ]).finally(()=>{
+  restoreWindows();refreshDocuments()
   enableParameterButtons(true)
-  $('noteDocuments').disabled=$('newNote').disabled=$('editText').disabled=false
+  $('noteDocuments').disabled=$('editText').disabled=false
  })
 }
 
