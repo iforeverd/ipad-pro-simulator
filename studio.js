@@ -582,7 +582,7 @@ canvas.onpointerdown=e=>{
   if(target!==note)focusWindow(target)
   let a=p[0]-note.x,b=p[1]-note.y
   const rx=(note.w-a)/note.unit,ry=(note.h-b)/note.unit
-  if(rx<48&&ry<48&&(note.quick||Math.hypot(rx-42,ry-42)>30)){action='resize';last=[note.w-a,note.h-b];return}
+  if(rx<48&&ry<48&&(note.quick||Math.hypot(rx-45,ry-45)>30)){action='resize';last=[note.w-a,note.h-b];return}
   const u=note.unit
   a/=u;b/=u
   const baseW=note.quick?724:604,baseH=note.quick?788:764
@@ -718,7 +718,6 @@ function drawWindows(date){
   win.canUndo=history(win.id).length>0
   liquid.noteRects.value[i].set(win.x,win.y,win.quick?-win.w:win.w,win.h)
  })
- noteLayer.quick=note.quick
  noteLayer.draw(date,windows)
 }
 

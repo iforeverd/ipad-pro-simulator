@@ -64,7 +64,7 @@ node shot-params.cjs shot.json --x 0.15 --y -0.1 --out shot-closeup.json
 | `follow` | 布尔 | 背景是否跟随环境光 |
 | `wallChoice` | `7` 星河圣诞树 / `3` 纯黑 / `2` 初雪 / `0` 深色代码 / `1` 流光 / `4` 城市夜景 / `5` 暮色山峦 / `6` 本地照片 | 屏幕壁纸；`6` 需 `images.wallpaper` |
 | `brand` | 布尔 | 左上角机型标注 |
-| `caption` | 布尔 | 屏幕左上角应用标题（玻璃窗样式显示“备忘录”） |
+| `caption` | 布尔 | 打开便签时在状态栏左侧显示“备忘录”，默认开启 |
 | `showStatus` | 布尔 | 状态栏总开关（左侧时间日期与右侧图标） |
 | `statusTime` | 布尔 | 状态栏显示时间 |
 | `statusDate` | 布尔 | 状态栏显示日期 |
@@ -118,6 +118,8 @@ node shot-params.cjs shot.json --x 0.15 --y -0.1 --out shot-closeup.json
 | `paperW` | 300–1588 | 窗口宽度 |
 | `paperH` | 240–1139 | 窗口高度 |
 
+普通便签的首行用 32 点粗体标题，后续正文用 21 点常规字，行高为 32 点。插图保留直角。前置窗口显示彩色圆点与右下角缩放手柄，后置窗口的圆点转灰，工具栏高光减弱。
+
 便签面板保持原有深色玻璃外观，**只有工具栏/浮动按钮**使用 Liquid Glass Studio 材质
 （参数名、范围、步进、默认值与上游 `src/Controls.tsx` 一致）。按钮折射与模糊采样的是
 **便签纸面 + 便签正文/图片**（`notes.js` 画布的内容区），不采样便签外的场景背景；工具栏
@@ -132,7 +134,7 @@ node shot-params.cjs shot.json --x 0.15 --y -0.1 --out shot-closeup.json
 | `refDispersion` | 0–50 | 色散增益（RGB 分离） |
 | `tintColor` | `#rrggbb` | 染色颜色 |
 | `tintAlpha` | 0–100（%） | 染色不透明度（0 为纯透明玻璃） |
-| `frost` | 0–200 | 模糊半径（按钮玻璃后方备忘内容的离焦模糊） |
+| `frost` | 0–200 | 默认 0，保留玻璃下方的文字笔画与边缘折射。调高后增加模糊半径 |
 | `blurEdge` | 布尔 | 模糊边缘：全模糊 / 随边缘高度混合 |
 | `glareAngle` | -180–180（°） | 光照角度 |
 | `glareFactor` | 0–120 | 高光强度 |

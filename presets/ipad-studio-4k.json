@@ -8,7 +8,7 @@
       "follow": false,
       "wallChoice": "7",
       "brand": true,
-      "caption": false,
+      "caption": true,
       "showStatus": true,
       "statusTime": true,
       "statusDate": true,
@@ -55,7 +55,7 @@
       "paperW": "604",
       "paperH": "764",
       "transmit": "0",
-      "frost": "34",
+      "frost": "0",
       "glassStrength": "68"
     },
     "render": {

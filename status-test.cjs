@@ -40,7 +40,7 @@ await p.evaluate(()=>{
 await p.click('#exportSnapshot')
 const snapshot=JSON.parse(await p.evaluate(()=>window.exportedSnapshot))
 assert.deepEqual(snapshot.parameters.display,{
- outside:'plain',follow:false,wallChoice:'7',brand:true,caption:false,showStatus:true,
+ outside:'plain',follow:false,wallChoice:'7',brand:true,caption:true,showStatus:true,
  statusTime:true,statusDate:true,statusFollow:false,statusClock:'21:07',statusDay:'2026-01-02',
  wifiIcon:true,batteryPercent:true,batteryIcon:true,batteryLevel:'37',charge:true,snowIcon:true,
 })

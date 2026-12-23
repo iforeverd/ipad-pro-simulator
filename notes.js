@@ -123,9 +123,9 @@ export function status(ctx,now=new Date(),{left=true}={}){
   let x=29.5
   if(note.statusTime){ctx.fillText(time,x,baseline);x+=ctx.measureText(time).width+14}
   if(note.statusDate){ctx.fillText(date,x,baseline);x+=ctx.measureText(date).width}
-  if(note.caption&&!note.quick){
-   ctx.font='500 15px -apple-system,"SF Pro Text","Segoe UI","Microsoft YaHei",sans-serif'
-   ctx.fillText('备忘录',x+12,baseline-0.5)
+  if(note.caption){
+   ctx.font='600 16px -apple-system,"SF Pro Text","Segoe UI","Microsoft YaHei",sans-serif'
+   ctx.fillText('备忘录',x+(note.statusDate?14:0),baseline)
   }
  }
  let x=layoutWidth-31.5
@@ -158,7 +158,7 @@ function* lines(body,width){
   yield line
  }
 }
-const note={caption:false,showStatus:true,statusTime:true,statusDate:true,statusFollow:true,statusClock:'09:41',statusDay:'2025-04-01',wifiIcon:true,batteryPercent:true,batteryIcon:true,batteryLevel:100,snowIcon:false,charge:false,quick:true,body:sample,blocks:[],scroll:0,maxScroll:0,scrolling:false,
+const note={caption:true,showStatus:true,statusTime:true,statusDate:true,statusFollow:true,statusClock:'09:41',statusDay:'2025-04-01',wifiIcon:true,batteryPercent:true,batteryIcon:true,batteryLevel:100,snowIcon:false,charge:false,quick:true,body:sample,blocks:[],scroll:0,maxScroll:0,scrolling:false,
  x:90,y:174,w:724,h:788,texture,contentTexture,recipient:'署名 and 署名',wish:'圣诞愉快 (≧▽≦)',draw}
 export default note
 function background(){
@@ -222,9 +222,7 @@ function drawContent(note){
   if(item.y+item.height<top)continue
   if(item.y>bottom)break
   if(item.image){
-   c.save();c.beginPath();c.roundRect(0,item.y,item.width,item.height,12);c.clip()
    c.imageSmoothingQuality='high';c.drawImage(item.image,0,item.y,item.width,item.height)
-   c.restore()
   }else text(item.line,item.right?lineWidth:0,item.y+item.size,item.size,item.weight,item.right?'right':'left',white,lineWidth)
  }
  c.restore()
@@ -233,6 +231,8 @@ function drawContent(note){
   rect(width-10,contentTop+note.scroll/note.maxScroll*(viewport-thumb),4,thumb,2,'#ffffff70')
  }
 }
+// Sizes in the same layout points as the 60-point toolbar.
+const bodySize=21,bodyLeading=32
 const layouts=new WeakMap()
 function contentLayout(note,width){
  const cachedLayout=layouts.get(note)
@@ -241,10 +241,10 @@ function contentLayout(note,width){
  const items=[]
  let y=8
  function addText(body,title=false,right=false){
-  const size=title?32:26,weight=title?700:500
+  const size=title?32:bodySize,weight=title?700:400,height=title?45:bodyLeading
   c.font=font(size,weight)
   for(const line of lines(body,width)){
-   items.push({line,y,size,weight,right,height:title?42:38});y+=title?42:38
+   items.push({line,y,size,weight,right,height});y+=height
   }
  }
  for(const [i,block] of [{text:note.body},...note.blocks].entries()){
@@ -269,13 +269,13 @@ function contentLayout(note,width){
 }
 function draw(now,windows){
  for(const ctx of [inkCtx,contentCtx])ctx.clearRect(0,0,layoutWidth,layoutHeight)
- for(const win of windows)drawWindow(win)
+ for(const win of windows)drawWindow(win,win===windows.at(-1))
  c=inkCtx
  if(windows.at(-1).quick)rect(665,1176,270,8,4,'#fffc')
  status(c,now)
  texture.needsUpdate=true;contentTexture.needsUpdate=true
 }
-function drawWindow(note){
+function drawWindow(note,front){
  // Occlude both lower layers before drawing this window, including empty margins.
  for(const ctx of [inkCtx,contentCtx]){
   ctx.save();localWindowOn(ctx,note)
@@ -289,7 +289,7 @@ function drawWindow(note){
  c.save();localWindow(note)
  const dx=note.w/note.unit-604,dy=note.h/note.unit-764
 
- ;['#ff8277','#ffce66','#b4d965'].forEach((color,i)=>rect(39.5+11*i,43.5,7,7,3.5,color))
+ ;['#ff8277','#ffce66','#b4d965'].forEach((color,i)=>rect(39.5+11*i,43.5,7,7,3.5,front?color:'#ffffff50'))
 
  glyph('back',126.5,32.5,13,23)
  c.save();c.translate(dx,0)
@@ -303,13 +303,15 @@ function drawWindow(note){
  glyph('paperclip',112.5,708,25,28)
  glyph('markup',185.5,708.5,27,27)
  c.translate(dx,0)
- glyph('compose',549.5,708.5,26,26)
+ glyph('compose',546.5,705.5,26,26)
  c.restore();c.restore()
  }
  c.restore()
- c.save();c.translate(note.x+note.w,note.y+note.h);c.scale(note.unit,note.unit)
- c.lineCap='round';path('M-34 -5.5C-17 -7 -7 -17 -5.5 -34',6,'#fffffff0')
- c.restore()
+ if(front){
+  c.save();c.translate(note.x+note.w,note.y+note.h);c.scale(note.unit,note.unit)
+  c.lineCap='round';path('M-38 -8A37.66 37.66 0 0 0 -8 -38',6,'#fffffff0')
+  c.restore()
+ }
  c=contentCtx
  c.save();c.lineCap=c.lineJoin='round';localWindow(note);drawContent(note);c.restore()
  c=inkCtx
@@ -322,9 +324,8 @@ function drawTree(note){
  path('M-36 -2L-31 0M-27 -11L-24 -8M-24 9L-21 7M35 -2L31 0M28 -11L25 -8M24 9L21 7',1.6)
  c.restore()
  const rows=sample.split('\n')
- const lineStep=Math.min(40,356/Math.max(1,rows.length-1))
- const fontSize=Math.min(29,lineStep*.9)
- rows.forEach((s,i)=>text(s,302,182+i*lineStep,fontSize,600,'center',white,536))
- if(note.recipient)text('To:  '+note.recipient,34,574,26,500,'left',white,536)
- text(note.wish,34,612,26,500,'left',white,536)
+ const lastLine=182+(rows.length-1)*bodyLeading
+ rows.forEach((s,i)=>text(s,302,182+i*bodyLeading,bodySize,500,'center',white,536))
+ if(note.recipient)text('To:  '+note.recipient,34,lastLine+50,bodySize,400,'left',white,536)
+ text(note.wish,34,lastLine+50+bodyLeading,bodySize,400,'left',white,536)
 }

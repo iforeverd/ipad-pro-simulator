@@ -15,7 +15,7 @@ uniform int noteCount;
 // A negative width marks quick notes. Windows are ordered back to front.
 uniform vec4 noteRects[16];
 float uiScale;
-bool quick;
+bool quick, frontWindow;
 // Liquid Glass Studio material parameters (button glass).
 uniform float u_refThickness, u_refDistance, u_refFactor, u_refDispersion;
 uniform vec4 u_tint;
@@ -53,6 +53,7 @@ vec3 sheetColor(vec2 p,float d,vec2 normal,float aa,vec3 under){
  float highlight=pow(abs(incidence),5.)*(incidence>0.?1.:.78);
  float fresnel=pow(rim,3.);
  vec3 body=glassNote?noteTint:vec3(.155,.148,.139);
+ if(glassNote&&frontWindow)body+=vec3(.008,.012,.015);
  if(transmission>0.){
   float distancePx=bend(depth,width)*24.*strength;
   vec2 delta=-normal*distancePx/vec2(1600.,-1200.);
@@ -81,10 +82,9 @@ vec3 sheetColor(vec2 p,float d,vec2 normal,float aa,vec3 under){
 }
 
 // ---------------------------------------------------------------------------
-// Sample premultiplied document ink over the actual shaded sheet. A small
-// optical footprint softens letters under the controls even without extra frost.
+// Refraction moves the ink. Only the explicit frost control may blur it.
 vec4 noteInk(vec2 uv){
- return textureLod(u_noteContent,uv,max(0.,3.6+log2(uiScale)));
+ return textureLod(u_noteContent,uv,0.);
 }
 vec3 noteDispersion(vec2 uv,vec2 offset,float factor,float blurMix,vec3 paper){
  vec2 oR=offset*(1.-(N_R-1.)*factor),oG=offset*(1.-(N_G-1.)*factor),oB=offset*(1.-(N_B-1.)*factor);
@@ -152,12 +152,10 @@ float glareGeoFactor(float d) {
   return f2 * f2 * f;
 }
 
-// Compress bright photos under white glyphs, retaining the dark glass tint.
-vec3 buttonBase(vec3 sampleColor) {
-  float luma = dot(sampleColor, vec3(.2126, .7152, .0722));
-  float excess = max(luma - .32, 0.);
-  vec3 base = sampleColor / (1. + 1.65 * excess);
-  return tintMix(mix(base, vec3(.46), .28), .8);
+// Preserve stroke edges but keep their contrast well below the toolbar glyphs.
+vec3 buttonBase(vec3 sampleColor, vec3 sheet) {
+  vec3 glass=mix(sheet,vec3(.49),frontWindow?.26:.16);
+  return tintMix(glass+(sampleColor-sheet)*(frontWindow?.105:.075),.8);
 }
 
 vec3 shadeButton(float d, vec2 n, vec2 arcPhase, float arcRate, float cov, float radius, vec3 sheet) {
@@ -175,8 +173,8 @@ vec3 shadeButton(float d, vec2 n, vec2 arcPhase, float arcRate, float cov, float
     float shiftLength = length(shift);
     shift *= shiftLimit / (shiftLength + shiftLimit);
     offset = shift * uiScale / sizePx;
-    vec3 disp = noteDispersion(st, offset, u_refDispersion, u_blurEdge > 0 ? 1.0 : edgeH, sheet);
-    col = buttonBase(disp);
+    vec3 disp = noteDispersion(st, offset, u_refDispersion * .22, u_blurEdge > 0 ? 1.0 : edgeH, sheet);
+    col = buttonBase(disp,sheet);
 
     // Fresnel: LCH lightness lift around the tint.
     float fres = fresnelFactor(d);
@@ -191,13 +189,13 @@ vec3 shadeButton(float d, vec2 n, vec2 arcPhase, float arcRate, float cov, float
     bool farside = (glareAngle > PI * 1.5 && glareAngle < PI * 3.5) || glareAngle < -PI * 0.5;
     float gaf = (0.5 + sin(glareAngle) * 0.5) * (farside ? 1.2 * u_glareOppositeFactor : 1.2) * u_glareFactor;
     gaf = clamp(pow(max(gaf, 0.0), 0.1 + u_glareConvergence * 2.0), 0.0, 1.0);
-    vec3 glch = SRGB_TO_LCH(mix(disp, u_tint.rgb, u_tint.a * 0.5));
+    vec3 glch = SRGB_TO_LCH(mix(col, u_tint.rgb, u_tint.a * 0.5));
     glch.x += 150.0 * gaf * glareGeo;
     glch.y += 30.0 * gaf * glareGeo;
     glch.x = clamp(glch.x, 0.0, 120.0);
     col = mix(col, clamp(LCH_TO_SRGB(glch), 0.0, 1.0), gaf * glareGeo * cov * .17);
   } else {
-    col = buttonBase(noteDispersion(st, vec2(0.), 0., 1., sheet));
+    col = buttonBase(noteDispersion(st, vec2(0.), 0., 1., sheet),sheet);
   }
 
   // Dark edge: arclength coverage of the perimeter around the lighting angle.
@@ -250,6 +248,7 @@ vec3 buttonPart(vec2 tools, vec3 sheet, vec3 rgb, vec2 c, float span, float radi
   float rate = 2.0 / (PI * max(radius, 1.0));
   float cov = 1.0 - smoothstep(-aa, aa, d);
   vec3 col = shadeButton(d, n, phase, rate, cov, radius, sheet);
+  if(!frontWindow)col=mix(buttonBase(sheet,sheet),col,.55);
   // Translucent white glaze (three-dot pill in the reference).
   col = mix(col, vec3(0.78, 0.78, 0.76), glaze);
   return mix(rgb, col, cov);
@@ -261,7 +260,7 @@ vec3 composeNoteBackdrop(){
  vec2 p=vec2(0.),halfBox=vec2(0.);
  float nearest=1e6;
  uiScale=1.;
- quick=false;
+ quick=false;frontWindow=false;
  // Resolve the visible sheet once. The canvas layers have the same stacking order.
  for(int i=0;i<noteCount;i++){
   vec4 box=noteRects[i];
@@ -275,6 +274,7 @@ vec3 composeNoteBackdrop(){
   vec2 halfSize=.5*dims/scale;
   float dist=continuousRoundedRectSDF(local/scale-halfSize,halfSize,52.)*scale;
   if(dist<=0. || dist<nearest){
+   frontWindow=i==noteCount-1;
    nearest=dist;uiScale=scale;quick=isQuick;p=local/scale;halfBox=halfSize;
   }
  }
@@ -307,7 +307,7 @@ vec3 composeNoteBackdrop(){
   rgb=buttonPart(tools,sheet,rgb,vec2(520.,44.),39.,30.,at,shadowBand,0.);
   rgb=buttonPart(tools,sheet,rgb,vec2(401.,44.),0.,30.,at,shadowBand,0.);
   rgb=buttonPart(tools,sheet,rgb,vec2(125.,722.),81.,30.,at,shadowBand,0.);
-  rgb=buttonPart(tools,sheet,rgb,vec2(562.,722.),0.,30.,at,shadowBand,0.);
+  rgb=buttonPart(tools,sheet,rgb,vec2(559.,719.),0.,30.,at,shadowBand,0.);
  }
  return rgb;
 }
